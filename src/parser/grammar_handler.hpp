@@ -1,31 +1,31 @@
 #pragma once
 
 #include "nodes.hpp"
+#include <utility>
 
-#include <initializer_list>
-#include <iosfwd>
+// Создаёт временный список во владении контекста парсера
+template<class T> T* create_semantic_list(parse_context& context, T value = {}) {
+    semantic_list_storage<T>* storage = new semantic_list_storage<T>();
 
-namespace fsharp {
+    try {
+        storage->value = value;
+        context.lists.push_back(storage);
+    } catch (...) {
+        delete storage;
+        throw;
+    }
 
-Node* make_node(ParseContext& context, NodeKind kind, SourceRange location,
-                std::initializer_list<Node*> children = {},
-                const std::string& value = "", unsigned flags = 0);
+    return &storage->value;
+}
 
-// Принимает владение text и освобождает его после копирования значения.
-Node* make_text_node(ParseContext& context, NodeKind kind, std::string* text,
-                     SourceRange location,
-                     std::initializer_list<Node*> children = {},
-                     unsigned flags = 0);
+// Забирает содержимое строки сканера и удаляет временный объект
+std::string take_text(std::string* text);
 
-Node* append_node(Node* list, Node* item, SourceRange location);
-Node* make_binary(ParseContext& context, const char* op, Node* left,
-                  Node* right, SourceRange location);
-Node* make_unary(ParseContext& context, const char* op, Node* operand,
-                 SourceRange location);
-Node* make_tuple(ParseContext& context, NodeKind kind, Node* left,
-                 Node* right, SourceRange location);
+// Создаёт строку резервного грамматического интерфейса INTERP_*
+Expression* create_interpolated_string(parse_context& context, const expression_list& parts);
 
-const char* node_kind_name(NodeKind kind);
-void print_ast(const Node* root, std::ostream& out, int indent = 0);
+// Создаёт текстовый сегмент резервного интерфейса интерполяции
+Expression* create_interpolation_text(parse_context& context, std::string text);
 
-} // namespace fsharp
+// Создаёт сегмент выражения резервного интерфейса интерполяции
+Expression* create_interpolation_expression(parse_context& context, Expression* operand);
