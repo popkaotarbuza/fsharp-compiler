@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -70,6 +70,23 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)$(Platform)\$(Configuration)\VS\</IntDir>
+    <WinFlexBison Condition="'$(WinFlexBison)'==''">$(ProjectDir)..\..\win_flex_bison-2.5.25</WinFlexBison>
+    <WinFlexBison Condition="'$(WIN_FLEX_BISON)'!=''">$(WIN_FLEX_BISON)</WinFlexBison>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <PreBuildEvent>
+      <Command>set "WIN_FLEX_BISON=$(WinFlexBison)"
+call "$(ProjectDir)..\..\scripts\build-parser.bat" --generate-only
+if errorlevel 1 exit /b 1</Command>
+    </PreBuildEvent>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -139,10 +156,19 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <None Include="fsharp_lexer.l" />
+    <None Include="lexer.l" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="layout.cpp" />
     <ClCompile Include="lex.yy.cpp" />
+    <ClCompile Include="Token.cpp" />
+    <ClCompile Include="main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="lexer.hpp" />
+    <ClInclude Include="layout_model.hpp" />
+    <ClInclude Include="Token.h" />
+    <ClInclude Include="Literals.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

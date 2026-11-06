@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -70,6 +70,18 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)$(Platform)\$(Configuration)\VS\</IntDir>
+    <WinFlexBison Condition="'$(WinFlexBison)'==''">$(ProjectDir)..\..\win_flex_bison-2.5.25</WinFlexBison>
+    <WinFlexBison Condition="'$(WIN_FLEX_BISON)'!=''">$(WIN_FLEX_BISON)</WinFlexBison>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -143,10 +155,25 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="grammar_handler.cpp" />
+    <ClCompile Include="ast_output.cpp" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="grammar.tab.cpp" />
+    <ClCompile Include="..\lexer\lex.yy.cpp" />
+    <ClCompile Include="..\lexer\layout.cpp" />
+    <ClCompile Include="..\lexer\Token.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="grammar.tab.h" />
     <ClInclude Include="grammar_handler.hpp" />
+    <ClInclude Include="ast_output.hpp" />
     <ClInclude Include="nodes.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\lexer\lexer.vcxproj">
+      <Project>{10cad284-1824-4fe9-b293-1dd153b3b3a5}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
