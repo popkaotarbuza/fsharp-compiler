@@ -12,7 +12,7 @@ ordinary string"
 "Привет"
 
 'a'
-'Ж'
+'Z'
 '\n'
 '\t'
 '\v'

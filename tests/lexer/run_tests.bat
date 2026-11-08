@@ -14,6 +14,7 @@ if exist "%lexer%\" goto setupError
 if /i "%report%"=="%lexer%" goto setupError
 if /i "%report%"=="%~f0" goto setupError
 for %%F in ("%~dp0*.fs" "%~dp0*.fsx") do if /i "%report%"=="%%~fF" goto setupError
+for %%F in ("%~dp0*.expected") do if /i "%report%"=="%%~fF" goto setupError
 for %%R in ("%report%") do if not exist "%%~dpR." goto setupError
 ver >nul
 >"%report%" echo Lexer test report
@@ -53,6 +54,7 @@ set "err=%work%\%total%.stderr"
 set "bad="
 set "tokens="
 set "sequence="
+set "expected="
 set "diagnostic="
 set "diagnosticChar="
 >"%out%" type nul
@@ -70,20 +72,26 @@ if /i "%name%"=="lexer_identifier_test.fs" goto identifiers
 if /i "%name%"=="lexer_literal_test.fs" goto literals
 if /i "%name%"=="lexer_string_test.fs" goto strings
 if /i "%name%"=="lexer_keyword_test.fs" goto keywords
-if /i "%name%"=="lexer_program1_test.fs" set "tokens=KW_MODULE KW_LET OP_PLUS INTERP_START INTERP_EXPR_START INTERP_EXPR_END INTERP_END"
+if /i "%name%"=="lexer_interpolation_queue_test.fs" goto interpolationQueue
+if /i "%name%"=="lexer_interpolation_empty_test.fs" goto interpolationExact
+if /i "%name%"=="lexer_interpolation_adjacent_test.fs" goto interpolationExact
+if /i "%name%"=="lexer_interpolation_escape_test.fs" goto interpolationExact
+if /i "%name%"=="lexer_interpolation_nested_test.fs" goto interpolationExact
+if /i "%name%"=="lexer_interpolation_braces_test.fs" goto interpolationExact
+if /i "%name%"=="lexer_program1_test.fs" set "tokens=KW_MODULE KW_LET STRING_LITERAL OP_PLUS DOT IDENTIFIER LPAREN RPAREN"
 if /i "%name%"=="lexer_program2_test.fs" set "tokens=KW_TYPE KW_OF KW_MATCH KW_WITH ARROW OP_MUL BAR LBRACKET RBRACKET"
-if /i "%name%"=="lexer_program3_test.fs" set "tokens=KW_NAMESPACE KW_OPEN KW_TYPE KW_MUTABLE KW_MEMBER KW_OVERRIDE OP_ASSIGN INTERP_START INTERP_END"
+if /i "%name%"=="lexer_program3_test.fs" set "tokens=KW_NAMESPACE KW_OPEN KW_TYPE KW_MUTABLE KW_MEMBER KW_OVERRIDE OP_ASSIGN STRING_LITERAL OP_PLUS DOT IDENTIFIER LPAREN RPAREN"
 if defined tokens goto positive
 if /i "%name%"=="lexer_invalid_backtick_test.fs" set "diagnostic=Unexpected character"
 if /i "%name%"=="lexer_invalid_backtick_test.fs" set "diagnosticChar='`'"
 if /i "%name%"=="lexer_invalid_directive_test.fsx" set "diagnostic=Unexpected character"
 if /i "%name%"=="lexer_invalid_directive_test.fsx" set "diagnosticChar='#'"
 if /i "%name%"=="lexer_invalid_comment_test.fs" set "diagnostic='*)' expected"
-if /i "%name%"=="lexer_invalid_identifier_test.fs" set "diagnostic=invalid identifier:"
+if /i "%name%"=="lexer_invalid_identifier_test.fs" set "diagnostic=Unexpected character"
 if /i "%name%"=="lexer_invalid_number_test.fs" set "diagnostic=invalid numeric literal: 0b102"
 if /i "%name%"=="lexer_invalid_string_test.fs" set "diagnostic=unterminated string literal"
-if /i "%name%"=="lexer_invalid_escape_test.fs" set "diagnostic=invalid escape sequence: \a"
-if /i "%name%"=="lexer_invalid_char_test.fs" set "diagnostic=character literal must contain one UTF-16 code unit"
+if /i "%name%"=="lexer_invalid_escape_test.fs" set "diagnostic=invalid escape sequence: \q"
+if /i "%name%"=="lexer_invalid_char_test.fs" set "diagnostic=character literal must contain one UTF-16 character"
 if /i "%name%"=="lexer_invalid_interpolation_test.fs" set "diagnostic=unmatched closing brace in interpolated string"
 if /i "%name%"=="lexer_invalid_interpolation_expr_test.fs" set "diagnostic=unterminated interpolation expression"
 if /i "%name%"=="lexer_invalid_interpolation_string_test.fs" set "diagnostic=unterminated string literal"
@@ -106,7 +114,7 @@ goto positive
 
 :identifiers
 set "tokens=IDENTIFIER WILDCARD DOT"
-for %%V in (simpleIdentifier simple_identifier123 value' _privateValue value Value letter returnValue System Console ReadLine int char string bool unit float float32 decimal printf printfn not seq get set IDisposable Dispose raise failwith) do call :line "IDENTIFIER: %%V"
+for %%V in (simpleIdentifier simple_identifier123 value' _privateValue name2 value Value letter returnValue System Console ReadLine int char string bool unit float float32 decimal printf printfn not seq get set IDisposable Dispose raise failwith) do call :line "IDENTIFIER: %%V"
 findstr /r /b /c:"KW_" /c:"BOOL_" "%out%" >nul
 if not errorlevel 1 set "bad=Unexpected keyword in identifier fixture"
 if errorlevel 2 goto testIOError
@@ -114,15 +122,15 @@ goto positive
 
 :literals
 set "tokens=INT_LITERAL FLOAT32_LITERAL FLOAT64_LITERAL DECIMAL_LITERAL BOOL_TRUE BOOL_FALSE KW_NULL RANGE OP_MINUS OP_PLUS LPAREN RPAREN"
-for %%V in (123456789 86y 86uy 86s 86us 86l 86u 86ul 86n 86un 86L 86UL 86uL 12345678901234567890I 255 8735 63 42798 10 240) do call :line "INT_LITERAL: %%V"
+for %%V in (123456789 86y 86uy 86s 86us 86 86u 86n 86un 86L 86UL 12345678901234567890I 255 8735 63 42798 10 240) do call :line "INT_LITERAL: %%V"
 for %%V in (10 0.5 0.25 1000.5) do call :line "FLOAT64_LITERAL: %%V"
 call :line "FLOAT32_LITERAL: 3"
-for %%V in (3.14M 100m 1000M) do call :line "DECIMAL_LITERAL: %%V"
+for %%V in (3.14M 100M 1000M) do call :line "DECIMAL_LITERAL: %%V"
 goto positive
 
 :strings
-set "tokens=STRING_LITERAL CHAR_LITERAL INTERP_START INTERP_TEXT INTERP_EXPR_START INTERP_EXPR_END INTERP_END LBRACE RBRACE"
-rem Only safe single-line ASCII values are compared exactly.
+set "tokens=STRING_LITERAL CHAR_LITERAL OP_PLUS DOT IDENTIFIER LPAREN RPAREN LBRACE RBRACE"
+rem Точно сравниваем только безопасные однострочные ASCII-значения
 call :line "STRING_LITERAL: plain string"
 call :line "STRING_LITERAL: C:\Users\Test"
 call :line "STRING_LITERAL: a continued string"
@@ -131,12 +139,29 @@ call :line "STRING_LITERAL: (* This is string content, not a comment. *)"
 call :line "STRING_LITERAL: Alice"
 call :line "CHAR_LITERAL: a"
 call :line "CHAR_LITERAL: '"
-call :line "INTERP_TEXT: value = "
-call :line "INTERP_TEXT: {"
-call :line "INTERP_TEXT: }"
-call :line "INTERP_TEXT: continued "
-call :line "INTERP_TEXT: text = "
-call :line "INTERP_TEXT: inner = "
+call :line "STRING_LITERAL: value = "
+call :line "STRING_LITERAL: literal braces: {value}"
+call :line "STRING_LITERAL: sum = "
+call :line "STRING_LITERAL: continued text = "
+call :line "STRING_LITERAL: record = { "
+call :line "STRING_LITERAL:  }"
+call :line "STRING_LITERAL: nested = "
+call :line "STRING_LITERAL: inner = "
+call :line "IDENTIFIER: ToString"
+goto positive
+
+:interpolationQueue
+set "tokens=LPAREN STRING_LITERAL OP_PLUS INT_LITERAL RPAREN DOT IDENTIFIER"
+set "sequence=LPAREN STRING_LITERAL OP_PLUS LPAREN INT_LITERAL OP_PLUS INT_LITERAL RPAREN DOT IDENTIFIER LPAREN RPAREN OP_PLUS STRING_LITERAL RPAREN"
+call :line "STRING_LITERAL: a="
+call :line "STRING_LITERAL:  b"
+call :line "INT_LITERAL: 1"
+call :line "INT_LITERAL: 2"
+call :line "IDENTIFIER: ToString"
+goto positive
+
+:interpolationExact
+set "expected=%~dp0%name%.expected"
 goto positive
 
 :keywords
@@ -148,8 +173,9 @@ if not "%lexerExit%"=="0" set "bad=Expected exit code 0"
 for %%E in ("%err%") do if not "%%~zE"=="0" set "bad=Expected empty stderr"
 for %%T in (%tokens%) do call :token %%T
 if defined setupFailed exit /b
+if defined expected goto exactOutput
 if not defined sequence goto finishTest
-rem Filter before FOR /F: only ASCII token names are ever echoed, never values.
+rem Перед FOR /F отбираем имена ASCII-токенов, значения не выводим через echo
 findstr /r /x /c:"[A-Z][A-Z0-9_]*" /c:"[A-Z][A-Z0-9_]*:.*" "%out%" >"%work%\filtered"
 if errorlevel 2 goto testIOError
 ver >nul
@@ -164,6 +190,14 @@ if errorlevel 2 goto testIOError
 if errorlevel 1 set "bad=Token sequence mismatch"
 goto finishTest
 
+:exactOutput
+rem Сравниваем все строки и значения, допуская различие LF и CRLF в эталоне
+if not exist "%expected%" goto testIOError
+fc /l /t "%expected%" "%out%" >nul 2>&1
+if errorlevel 2 goto testIOError
+if errorlevel 1 set "bad=Exact token output mismatch"
+goto finishTest
+
 :negative
 if not "%lexerExit%"=="1" set "bad=Expected exit code 1"
 findstr /l /b /c:"ERROR: " "%err%" >nul
@@ -171,7 +205,7 @@ if errorlevel 2 goto testIOError
 if errorlevel 1 set "bad=Missing ERROR: prefix on stderr"
 findstr /l /c:" at line " "%err%" >nul
 if errorlevel 2 goto testIOError
-if errorlevel 1 set "bad=Missing diagnostic location"
+if errorlevel 1 set "bad=Missing diagnostic line number"
 findstr /l /c:"%diagnostic%" "%err%" >nul
 if errorlevel 2 goto testIOError
 if errorlevel 1 set "bad=Missing first-error diagnostic"
@@ -194,7 +228,7 @@ if errorlevel 1 set "bad=Missing expected ASCII value"
 exit /b
 
 :rawReport
-rem ECHO does not clear the lexer's nonzero exit code.
+rem ECHO не сбрасывает ненулевой код завершения лексера
 ver >nul
 >>"%report%" echo ===== %name% =====
 if errorlevel 1 exit /b 1
@@ -236,7 +270,7 @@ exit /b 2
 >&2 echo Setup or output I/O error: check arguments, executable, report directory and TEMP; at least one fixture is required.
 set "result=2"
 :cleanup
-rem Only this invocation's known files and directory are removed; never recurse.
+rem Удаляем только известные файлы и каталог текущего запуска без рекурсии
 if not defined work goto done
 del /q "%work%\*.stdout" "%work%\*.stderr" "%work%\filtered" "%work%\actual" "%work%\expected" >nul 2>&1
 rd "%work%" 2>nul

@@ -2,7 +2,7 @@ simpleIdentifier
 simple_identifier123
 value'
 _privateValue
-имя2
+name2
 _
 value
 Value

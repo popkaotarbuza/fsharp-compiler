@@ -1,1 +1,1 @@
-(* This block comment is not closed.
+(* Этот блочный комментарий не закрыт
