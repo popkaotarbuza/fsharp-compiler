@@ -1,4 +1,4 @@
-// Пример синтаксиса по карточке: для разбора нужен фильтр границ блоков.
+// Пример синтаксиса по карточке: для разбора нужен фильтр границ блоков
 type Choice =
     | Some of int
     | Missing
@@ -16,3 +16,14 @@ let recover value =
     with
     | BadValue n -> n
     | _ -> -1
+
+// Проверяем отдельный финализатор и область связывания ресурса
+let finalize action =
+    try
+        action ()
+    finally
+        printfn "finished"
+
+let resource () =
+    use input = new System.IO.StringReader("sample")
+    input.ReadLine()

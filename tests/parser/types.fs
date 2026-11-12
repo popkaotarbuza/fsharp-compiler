@@ -1,4 +1,4 @@
-// Синтаксические примеры; типизация и разрешение имён выполняются отдельно.
+// Синтаксические примеры; типизация и разрешение имён выполняются отдельно
 type Pair = int * string
 type Transform = int -> int
 type Buffer = int[]
@@ -31,3 +31,11 @@ type Point =
         val X: int
         val Y: int
     end
+
+// Наследование и обращение к базовому объекту остаются синтаксическими связями
+type Parent(value: int) =
+    member _.Value = value
+
+type Child(value: int) =
+    inherit Parent(value)
+    member _.Inherited = base.Value
