@@ -513,7 +513,7 @@ int emit_token(Token& token)
 {
     yylval = token.release();
     yylloc = token.location;
-    lastWasVirtual = token.is_virtual;
+    lastWasVirtual = token.isVirtual;
     yylineno = yylloc.first_line;
     return token.kind;
 }
@@ -521,8 +521,8 @@ int emit_token(Token& token)
 // Передаёт исходный токен в layout, не вызывая сканер повторно
 int publish(int kind)
 {
-    Token token = Token::adopt(kind, yylval, yylloc);
-    layout_accept(Token::take(token));
+    Token token = adoptToken(kind, yylval, yylloc);
+    layout_accept(takeToken(token));
     Token result;
     if (layout_pop(result)) return emit_token(result);
     return noToken;
@@ -535,9 +535,9 @@ int pump_tokens()
         Token result;
         if (layout_pop(result)) return emit_token(result);
         if (tokens.empty()) return noToken;
-        Token token = Token::take(tokens.front());
+        Token token = takeToken(tokens.front());
         tokens.pop();
-        layout_accept(Token::take(token));
+        layout_accept(takeToken(token));
     }
 }
 
@@ -545,10 +545,10 @@ int pump_tokens()
 void queue_token(int kind, const YYLTYPE& location, std::string* text)
 {
     Token token{kind, {}, location};
-    if (kind == IDENTIFIER) token.semantic_value.Id = text;
-    else token.semantic_value.text = text;
+    if (kind == IDENTIFIER) token.semanticValue.Id = text;
+    else token.semanticValue.text = text;
     try {
-        tokens.push(Token::take(token));
+        tokens.push(takeToken(token));
     } catch (...) {
         throw;
     }
@@ -557,7 +557,7 @@ void queue_token(int kind, const YYLTYPE& location, std::string* text)
 void clear_pending_tokens()
 {
     while (!tokens.empty()) {
-        destroy_token(tokens.front());
+        destroyToken(tokens.front());
         tokens.pop();
     }
 }
@@ -634,7 +634,7 @@ bool next_layout_token(Token& token)
     diagnosticRead = true;
     try {
         const int kind = yylex();
-        token = Token::adopt(kind, yylval, yylloc, lastWasVirtual);
+        token = adoptToken(kind, yylval, yylloc, lastWasVirtual);
         diagnosticRead = savedDiagnosticRead;
         return kind != 0;
     } catch (...) {

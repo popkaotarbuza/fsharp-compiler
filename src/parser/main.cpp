@@ -41,9 +41,9 @@ int main(int argc, char** argv)
                 const auto loc = token.location;
                 std::cout << loc.first_line << ':' << loc.first_column << '-'
                     << loc.last_line << ':' << loc.last_column
-                    << (token.is_virtual ? " virtual " : " raw ");
-                print_token(token, std::cout);
-                destroy_token(token);
+                    << (token.isVirtual ? " virtual " : " raw ");
+                printToken(token, std::cout);
+                destroyToken(token);
             }
             result = 0;
         } else {

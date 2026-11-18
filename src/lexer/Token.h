@@ -6,34 +6,33 @@
 // Токен с семантическим значением и диапазоном исходного текста
 struct Token {
     int kind = 0;
-    YYSTYPE semantic_value{};
+    YYSTYPE semanticValue{};
     YYLTYPE location{1, 1, 1, 1};
-    bool is_virtual = false;
+    bool isVirtual = false;
 
     Token() = default;
     // value передаётся только через явный adopt/release на границе C API Bison.
     Token(int code, YYSTYPE value, YYLTYPE loc, bool hidden = false)
-        : kind(code), semantic_value(value), location(loc), is_virtual(hidden) {}
+        : kind(code), semanticValue(value), location(loc), isVirtual(hidden) {}
     Token(const Token&) = delete;
     Token& operator=(const Token&) = delete;
     Token(Token&& other);
     Token& operator=(Token&& other);
     ~Token();
     YYSTYPE release();
-    static Token adopt(int code, YYSTYPE& source, YYLTYPE loc, bool hidden = false) {
-        const YYSTYPE value = source;
-        source = {};
-        return Token{code, value, loc, hidden};
-    }
-    // Явно передаёт владение и оставляет исходный токен пустым.
-    static Token take(Token& source);
 };
 
+// Забирает семантическое значение у Bison или сканера и обнуляет источник
+Token adoptToken(int code, YYSTYPE& source, YYLTYPE loc, bool hidden = false);
+
+// Передаёт владение и оставляет исходный токен пустым
+Token takeToken(Token& source);
+
 // Возвращает имя терминального символа
-const char* token_name(int kind);
+const char* tokenName(int kind);
 
 // Печатает вид и значение токена
-void print_token(const Token& token, std::ostream& out);
+void printToken(const Token& token, std::ostream& out);
 
 // Удаляет временное значение токена и очищает его поля
-void destroy_token(Token& token);
+void destroyToken(Token& token);

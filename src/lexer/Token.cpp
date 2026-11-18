@@ -5,41 +5,47 @@
 #include <ostream>
 
 Token::Token(Token&& other)
-    : kind(other.kind), semantic_value(other.release()),
-      location(other.location), is_virtual(other.is_virtual) {
+    : kind(other.kind), semanticValue(other.release()),
+      location(other.location), isVirtual(other.isVirtual) {
     other.kind = 0;
-    other.is_virtual = false;
+    other.isVirtual = false;
 }
 
 Token& Token::operator=(Token&& other) {
     if (this != &other) {
-        destroy_token(*this);
+        destroyToken(*this);
         kind = other.kind;
-        semantic_value = other.release();
+        semanticValue = other.release();
         location = other.location;
-        is_virtual = other.is_virtual;
+        isVirtual = other.isVirtual;
         other.kind = 0;
-        other.is_virtual = false;
+        other.isVirtual = false;
     }
     return *this;
 }
 
-Token::~Token() { destroy_token(*this); }
+Token::~Token() { destroyToken(*this); }
 
 YYSTYPE Token::release() {
-    const YYSTYPE value = semantic_value;
-    semantic_value = {};
+    const YYSTYPE value = semanticValue;
+    semanticValue = {};
     return value;
 }
 
-Token Token::take(Token& source) {
-    Token result = adopt(source.kind, source.semantic_value, source.location, source.is_virtual);
+Token adoptToken(int code, YYSTYPE& source, YYLTYPE loc, bool hidden) {
+    const YYSTYPE value = source;
+    source = {};
+    return Token{code, value, loc, hidden};
+}
+
+Token takeToken(Token& source) {
+    Token result = adoptToken(source.kind, source.semanticValue, source.location, source.isVirtual);
     source.kind = 0;
-    source.is_virtual = false;
+    source.isVirtual = false;
     return result;
 }
 
-const char* token_name(int kind)
+const char* tokenName(int kind)
 {
     switch (kind) {
         case OBLOCKBEGIN: return "$begin";
@@ -161,23 +167,23 @@ const char* token_name(int kind)
     return "UNKNOWN";
 }
 
-void print_token(const Token& token, std::ostream& out)
+void printToken(const Token& token, std::ostream& out)
 {
     const std::streamsize precision = out.precision();
     const std::ios_base::fmtflags flags = out.flags();
     try {
-        out << token_name(token.kind);
+        out << tokenName(token.kind);
         switch (token.kind) {
             case IDENTIFIER:
             case TYPE_PARAMETER:
             case STRING_LITERAL:
             case CHAR_LITERAL:
                 out << ": " << *(token.kind == IDENTIFIER || token.kind == TYPE_PARAMETER
-                    ? token.semantic_value.Id : token.semantic_value.text);
+                    ? token.semanticValue.Id : token.semanticValue.text);
                 break;
             case BYTE_STRING_LITERAL:
                 out << ':';
-                for (unsigned char byte : *token.semantic_value.text)
+                for (unsigned char byte : *token.semanticValue.text)
                     out << ' ' << std::dec << static_cast<unsigned>(byte);
                 break;
             case BOOL_TRUE:
@@ -188,21 +194,21 @@ void print_token(const Token& token, std::ostream& out)
                 break;
             case INT_LITERAL:
                 out << ": ";
-                if (token.semantic_value.integer->type == IntType::BigInt) {
-                    out << token.semantic_value.integer->bigDigits;
+                if (token.semanticValue.integer->type == IntType::BigInt) {
+                    out << token.semanticValue.integer->bigDigits;
                 } else {
-                    out << std::dec << token.semantic_value.integer->value;
+                    out << std::dec << token.semanticValue.integer->value;
                 }
-                out << int_suffix(*token.semantic_value.integer);
+                out << int_suffix(*token.semanticValue.integer);
                 break;
             case DECIMAL_LITERAL:
-                out << ": " << token.semantic_value.decimal->text << 'M';
+                out << ": " << token.semanticValue.decimal->text << 'M';
                 break;
             case FLOAT32_LITERAL:
-                out << ": " << std::defaultfloat << std::setprecision(9) << token.semantic_value.floating->singleValue;
+                out << ": " << std::defaultfloat << std::setprecision(9) << token.semanticValue.floating->singleValue;
                 break;
             case FLOAT64_LITERAL:
-                out << ": " << std::defaultfloat << std::setprecision(17) << token.semantic_value.floating->doubleValue;
+                out << ": " << std::defaultfloat << std::setprecision(17) << token.semanticValue.floating->doubleValue;
                 break;
             default:
                 if (token.kind == KW_USE_BANG || token.kind == KW_RETURN_BANG || token.kind == KW_YIELD_BANG) {
@@ -211,7 +217,7 @@ void print_token(const Token& token, std::ostream& out)
                     break;
                 }
                 if (token.kind >= KW_ABSTRACT && token.kind <= KW_YIELD) {
-                    const std::string name = token_name(token.kind);
+                    const std::string name = tokenName(token.kind);
                     std::string keyword = name.substr(3);
                     for (char& c : keyword) c = static_cast<char>(c - 'A' + 'a');
                     out << ": " << keyword;
@@ -228,33 +234,33 @@ void print_token(const Token& token, std::ostream& out)
     out.flags(flags);
 }
 
-void destroy_token(Token& token)
+void destroyToken(Token& token)
 {
     switch (token.kind) {
         case IDENTIFIER:
         case TYPE_PARAMETER:
-            delete token.semantic_value.Id;
+            delete token.semanticValue.Id;
             break;
         case STRING_LITERAL: 
         case BYTE_STRING_LITERAL:
         case CHAR_LITERAL: 
         case INTERP_TEXT: 
-            delete token.semantic_value.text; 
+            delete token.semanticValue.text; 
             break;
         case INT_LITERAL: 
-            delete token.semantic_value.integer; 
+            delete token.semanticValue.integer; 
             break;
         case FLOAT32_LITERAL: 
         case FLOAT64_LITERAL: 
-            delete token.semantic_value.floating; 
+            delete token.semanticValue.floating; 
             break;
         case DECIMAL_LITERAL: 
-            delete token.semantic_value.decimal; 
+            delete token.semanticValue.decimal; 
             break;
         default: 
             break;
     }
     token.kind = 0;
-    token.semantic_value = {};
-    token.is_virtual = false;
+    token.semanticValue = {};
+    token.isVirtual = false;
 }

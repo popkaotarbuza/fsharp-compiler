@@ -25,10 +25,10 @@ int main(int argc, char* argv[])
 
     try {
         for (int kind; (kind = yylex()) != 0;) {
-            Token token = Token::adopt(kind, yylval, yylloc);
-            try { print_token(token, std::cout); }
-            catch (...) { destroy_token(token); throw; }
-            destroy_token(token);
+            Token token = adoptToken(kind, yylval, yylloc);
+            try { printToken(token, std::cout); }
+            catch (...) { destroyToken(token); throw; }
+            destroyToken(token);
             yylval = {};
         }
     } catch (const std::exception& error) {

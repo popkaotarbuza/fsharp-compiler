@@ -169,7 +169,7 @@ class Layout {
             std::to_string(errorLocation.first_line) + ", column " + std::to_string(errorLocation.first_column));
     }
     Token take() {
-        Token token = Token::take(input[inputFirst]);
+        Token token = takeToken(input[inputFirst]);
         discard_front();
         previousKind = token.kind;
         previousLocation = token.location;
@@ -685,7 +685,7 @@ public:
         if (lifecycle != LayoutLifecycle::Reading) throw std::runtime_error("layout: token received after EOF");
         if (token.kind == NEWLINE && !input.empty() && input.back().kind == NEWLINE) return;
         checkpoint(failAccept);
-        input.push_back(Token::take(token));
+        input.push_back(takeToken(token));
         ++metrics.accepted;
         metrics.maxPending = std::max(metrics.maxPending, pending());
     }
@@ -731,13 +731,13 @@ public:
                 const bool whitespace = kind() == NEWLINE;
                 Token token = take();
                 if (whitespace) continue;
-                out = Token::take(token);
+                out = takeToken(token);
                 return true;
             }
             checkpoint(failStep);
             metrics.maxDepth = std::max(metrics.maxDepth, stack.size());
             if (trace) {
-                std::cerr << "layout incoming=" << token_name(kind()) << " context=" << context_name(stack.back()) << '\n';
+                std::cerr << "layout incoming=" << tokenName(kind()) << " context=" << context_name(stack.back()) << '\n';
                 std::cerr << "Context stack:\n";
                 size_t depth = 0;
                 for (const Context& context : stack) {
@@ -750,7 +750,7 @@ public:
             if (trace && oldDepth != stack.size()) std::cerr << "layout " << (stack.size() > oldDepth ? "open" : "close")
                 << " depth=" << stack.size() << '\n';
             if (produced) {
-                if (trace) std::cerr << "layout output=" << token_name(out.kind) << (out.is_virtual ? " virtual" : " raw") << '\n';
+                if (trace) std::cerr << "layout output=" << tokenName(out.kind) << (out.isVirtual ? " virtual" : " raw") << '\n';
                 return true;
             }
         }
@@ -761,7 +761,7 @@ public:
 };
 
 Layout layout;
-void layout_accept(Token token) { layout.accept(Token::take(token)); }
+void layout_accept(Token token) { layout.accept(takeToken(token)); }
 bool layout_pop(Token& token) { return layout.pop(token); }
 void layout_finish(const YYLTYPE& location) { layout.finish(location); }
 YYLTYPE layout_end_location() { return layout.end_location(); }

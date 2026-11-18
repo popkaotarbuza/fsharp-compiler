@@ -20,7 +20,7 @@ LayoutMetrics layout_metrics();
 // Детерминированные точки отказа для проверки очистки очереди/контекста.
 void layout_test_fail_after(int accepts, int steps);
 
-// Диагностика использует ту же yylex, но получает также is_virtual.
+// Диагностика использует ту же yylex, но получает также isVirtual.
 // Владение значением передаётся вызывающей стороне.
 bool next_layout_token(Token& token);
 
