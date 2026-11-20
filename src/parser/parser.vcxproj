@@ -160,6 +160,7 @@
     <ClCompile Include="grammar.tab.cpp" />
     <ClCompile Include="..\lexer\lex.yy.cpp" />
     <ClCompile Include="..\lexer\layout.cpp" />
+    <ClCompile Include="..\lexer\layout_context.cpp" />
     <ClCompile Include="..\lexer\Token.cpp" />
   </ItemGroup>
   <ItemGroup>

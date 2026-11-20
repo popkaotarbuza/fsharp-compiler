@@ -138,3 +138,6 @@ struct Context {
         : kind(ContextKind::Member), memberForm(MemberForm::Accessors), accessors(value) {}
     Context(const AugmentContext& value) : kind(ContextKind::WithAugment), augmentation(value) {}
 };
+
+const char* context_name(const Context& context);
+const Boundary& context_boundary(const Context& context);

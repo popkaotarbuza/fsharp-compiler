@@ -160,13 +160,14 @@ if errorlevel 1 exit /b 1</Command>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="layout.cpp" />
+    <ClCompile Include="layout_context.cpp" />
     <ClCompile Include="lex.yy.cpp" />
     <ClCompile Include="Token.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="lexer.hpp" />
-    <ClInclude Include="layout_model.hpp" />
+    <ClInclude Include="layout_context.hpp" />
     <ClInclude Include="Token.h" />
     <ClInclude Include="Literals.h" />
   </ItemGroup>

@@ -30,7 +30,7 @@ if errorlevel 1 exit /b 2
 :compile
 cl /nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /c "%root%\src\lexer\lex.yy.cpp" /Fo"%objects%\scanner.obj"
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /Fo"%objects%\\" /Fe"%output%\parser.exe" "%root%\src\parser\main.cpp" "%root%\src\parser\grammar.tab.cpp" "%root%\src\parser\grammar_handler.cpp" "%root%\src\parser\ast_output.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\Token.cpp" "%objects%\scanner.obj"
+cl /nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /Fo"%objects%\\" /Fe"%output%\parser.exe" "%root%\src\parser\main.cpp" "%root%\src\parser\grammar.tab.cpp" "%root%\src\parser\grammar_handler.cpp" "%root%\src\parser\ast_output.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\layout_context.cpp" "%root%\src\lexer\Token.cpp" "%objects%\scanner.obj"
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /Fo"%objects%\\" /Fe"%output%\lexer.exe" "%root%\src\lexer\main.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\Token.cpp" "%objects%\scanner.obj"
+cl /nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /Fo"%objects%\\" /Fe"%output%\lexer.exe" "%root%\src\lexer\main.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\layout_context.cpp" "%root%\src\lexer\Token.cpp" "%objects%\scanner.obj"
 exit /b %errorlevel%
