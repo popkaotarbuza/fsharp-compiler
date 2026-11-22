@@ -47,14 +47,14 @@ NEWLINE         (\r\n|\r|\n)
     #include "../parser/grammar.tab.h"
 
     std::queue<Token> tokens;
-    std::vector<int> braceStack;
-    std::vector<bool> interpolationHasExpression;
-    struct InterpolationText {
+    struct InterpolationFrame {
         std::string text;
-        YYLTYPE opening{1, 1, 1, 1};
+        YYLTYPE opening;
+        YYLTYPE segmentStart;
+        int braceDepth = 0;
+        bool hasHoleToken = false;
     };
-    std::vector<InterpolationText> interpolationText;
-    std::vector<YYLTYPE> interpolationStarts;
+    std::vector<InterpolationFrame> interpolations;
     YYLTYPE stringStart{1, 1, 1, 1};
     int inputLine = 1, inputColumn = 1;
     ScannerLifecycle scannerState = ScannerLifecycle::Reading;
@@ -63,7 +63,7 @@ NEWLINE         (\r\n|\r|\n)
     std::exception_ptr lastError;
     const int noToken = -1;
 
-    #define YY_USER_ACTION advance_location(yytext, yyleng); mark_interpolation_content(YY_START, yytext, yyleng);
+    #define YY_USER_ACTION advance_location(yytext, yyleng); LEX_ACTION(check_ascii(yytext, yyleng)); mark_interpolation_content(YY_START, yytext, yyleng);
     #define LEX_ACTION(...) do { int actionResult; try { actionResult = [&]() -> int { __VA_ARGS__; return noToken; }(); } catch (...) { return lexer_error(); } if (actionResult != noToken) return actionResult; } while (false)
     #define EMIT(code) LEX_ACTION(const int result = publish(code); if (result != noToken) return result)
     #define DRAIN_TOKENS() LEX_ACTION(const int result = pump_tokens(); if (result != noToken) return result)
@@ -75,6 +75,7 @@ NEWLINE         (\r\n|\r|\n)
     int publish(int kind);
     int pump_tokens();
     void advance_location(const char* text, int length);
+    void check_ascii(const char* text, int length);
     void mark_interpolation_content(int state, const char* text, int length);
     void queue_token(int kind, const YYLTYPE& location, std::string* text = nullptr);
     void strip_underscores(const char* src, char* out, size_t cap);
@@ -354,16 +355,14 @@ false                                                           { EMIT(BOOL_FALS
 
     /* ----- интерполированные строки ----- */
 <INTERPOLATION_EXPR>"{"                                         {
-                                                                    ++braceStack.back();
+                                                                    ++interpolations.back().braceDepth;
                                                                     EMIT(LBRACE);
                                                                 }
 <INTERPOLATION_EXPR>"}"                                         {
                                                                     LEX_ACTION(
-                                                                    if (braceStack.back() == 0) {
-                                                                        if (!interpolationHasExpression.back())
+                                                                    if (interpolations.back().braceDepth == 0) {
+                                                                        if (!interpolations.back().hasHoleToken)
                                                                             throw std::runtime_error("empty interpolation expression at line " + std::to_string(yylloc.first_line));
-                                                                        interpolationHasExpression.pop_back();
-                                                                        braceStack.pop_back();
                                                                         yy_pop_state();
                                                                         const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
                                                                                             yylloc.first_line, yylloc.first_column};
@@ -373,10 +372,10 @@ false                                                           { EMIT(BOOL_FALS
                                                                         queue_token(LPAREN, anchor);
                                                                         queue_token(RPAREN, anchor);
                                                                         queue_token(OP_PLUS, anchor);
-                                                                        interpolationStarts.back() = {inputLine, inputColumn, inputLine, inputColumn};
+                                                                        interpolations.back().segmentStart = {inputLine, inputColumn, inputLine, inputColumn};
                                                                         DRAIN_TOKENS();
                                                                     } else {
-                                                                        --braceStack.back();
+                                                                        --interpolations.back().braceDepth;
                                                                         EMIT(RBRACE);
                                                                     }
                                                                     );
@@ -384,28 +383,27 @@ false                                                           { EMIT(BOOL_FALS
 
 \$\"                                                            {
                                                                     LEX_ACTION(
-                                                                    interpolationStarts.push_back(yylloc);
-                                                                    interpolationText.push_back({{}, yylloc});
+                                                                    interpolations.push_back({{}, yylloc, yylloc});
                                                                     yy_push_state(INTERPOLATED_STRING);
                                                                     yylloc.last_line = yylloc.first_line;
                                                                     yylloc.last_column = yylloc.first_column;
                                                                     EMIT(LPAREN);
                                                                     );
                                                                 }
-<INTERPOLATED_STRING>"{{"|"}}"                                  { LEX_ACTION(interpolationText.back().text += yytext[0]); }
+<INTERPOLATED_STRING>"{{"|"}}"                                  { LEX_ACTION(interpolations.back().text += yytext[0]); }
 <INTERPOLATED_STRING>"{"                                        {
                                                                     LEX_ACTION(
                                                                     const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
                                                                                         yylloc.first_line, yylloc.first_column};
-                                                                    YYLTYPE segment = interpolationStarts.back();
+                                                                    YYLTYPE segment = interpolations.back().segmentStart;
                                                                     segment.last_line = anchor.first_line;
                                                                     segment.last_column = anchor.first_column;
-                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolationText.back().text));
-                                                                    interpolationText.back().text.clear();
+                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolations.back().text));
+                                                                    interpolations.back().text.clear();
                                                                     queue_token(OP_PLUS, anchor);
                                                                     queue_token(LPAREN, anchor);
-                                                                    braceStack.push_back(0);
-                                                                    interpolationHasExpression.push_back(false);
+                                                                    interpolations.back().braceDepth = 0;
+                                                                    interpolations.back().hasHoleToken = false;
                                                                     yy_push_state(INTERPOLATION_EXPR);
                                                                     DRAIN_TOKENS();
                                                                     );
@@ -415,32 +413,31 @@ false                                                           { EMIT(BOOL_FALS
                                                                     LEX_ACTION(
                                                                     const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
                                                                                         yylloc.first_line, yylloc.first_column};
-                                                                    YYLTYPE segment = interpolationStarts.back();
+                                                                    YYLTYPE segment = interpolations.back().segmentStart;
                                                                     segment.last_line = anchor.first_line;
                                                                     segment.last_column = anchor.first_column;
-                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolationText.back().text));
+                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolations.back().text));
                                                                     queue_token(RPAREN, anchor);
-                                                                    interpolationStarts.pop_back();
-                                                                    interpolationText.pop_back();
+                                                                    interpolations.pop_back();
                                                                     yy_pop_state();
                                                                     DRAIN_TOKENS();
                                                                     );
                                                                 }
-<INTERPOLATED_STRING>[^\\"{}\r\n]+                              { LEX_ACTION(interpolationText.back().text.append(yytext, yyleng)); }
-<INTERPOLATED_STRING>{NEWLINE}                                  { LEX_ACTION(interpolationText.back().text.append(yytext, yyleng)); }
+<INTERPOLATED_STRING>[^\\"{}\r\n]+                              { LEX_ACTION(interpolations.back().text.append(yytext, yyleng)); }
+<INTERPOLATED_STRING>{NEWLINE}                                  { LEX_ACTION(interpolations.back().text.append(yytext, yyleng)); }
 
     /* ----- управляющие последовательности ----- */
 
 <STRING,INTERPOLATED_STRING>\\{NEWLINE}[ \t]*                   {
                                                                 }
-<INTERPOLATED_STRING>{ESCAPE}                                   { LEX_ACTION(parse_string_escape(interpolationText.back().text, yytext[1])); }
+<INTERPOLATED_STRING>{ESCAPE}                                   { LEX_ACTION(parse_string_escape(interpolations.back().text, yytext[1])); }
 <STRING,INTERPOLATED_STRING,COMMENT_STRING>\\[^\r\n]            |
 <STRING,INTERPOLATED_STRING,COMMENT_STRING>\\                   { LEX_FAIL("invalid escape sequence: " + std::string(yytext, yyleng) + " at line " + std::to_string(yylineno)); }
 
     /* ----- пробельные символы, перевод строки и конец ввода ----- */
 
-<INITIAL>[ \v\f]*\t[ \t\v\f]*                                   { LEX_FAIL("tab character is not permitted outside strings and comments at line " + std::to_string(yylloc.first_line)); }
-[ \t\v\f]+                                                      { /* Пробельные символы; согласованные правила интерполяции сохранены */ }
+<INITIAL,INTERPOLATION_EXPR>\t                                           { LEX_FAIL("tab character is not permitted outside strings and comments at line " + std::to_string(yylloc.first_line)); }
+[ \v\f]+                                                        { /* Пробельные символы в коде */ }
 {NEWLINE}                                                       {
                                                                     EMIT(NEWLINE);
                                                                 }
@@ -472,14 +469,14 @@ false                                                           { EMIT(BOOL_FALS
                                                                 %}
 <INTERPOLATED_STRING><<EOF>>                                    %{
                                                                     LEX_ACTION(
-                                                                    const YYLTYPE& opening = interpolationText.back().opening;
+                                                                    const YYLTYPE& opening = interpolations.back().opening;
                                                                     yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
                                                                     throw std::runtime_error("unterminated string literal at line " + std::to_string(yylineno));
                                                                     );
                                                                 %}
 <INTERPOLATION_EXPR><<EOF>>                                     %{
                                                                     LEX_ACTION(
-                                                                    const YYLTYPE& opening = interpolationText.back().opening;
+                                                                    const YYLTYPE& opening = interpolations.back().opening;
                                                                     yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
                                                                     throw std::runtime_error("unterminated interpolation expression at line " + std::to_string(yylineno));
                                                                     );
@@ -563,7 +560,7 @@ void clear_pending_tokens()
 }
 
 // Отмечает значимое содержимое вставки, чтобы отклонять пустые вставки; синтаксис проверяет парсер
-// Правила не сопоставляют пустые лексемы; в INTERPOLATION_EXPR оба стека непусты
+// Правила не сопоставляют пустые лексемы; в INTERPOLATION_EXPR стек интерполяций непуст
 void mark_interpolation_content(int state, const char* text, int length)
 {
     if (state != INTERPOLATION_EXPR) return;
@@ -571,8 +568,15 @@ void mark_interpolation_content(int state, const char* text, int length)
     if (strchr(" \t\v\f\r\n", text[0]) != nullptr ||
         (length >= 2 && ((text[0] == '/' && text[1] == '/') ||
                          (text[0] == '(' && text[1] == '*'))) ||
-        (text[0] == '}' && braceStack.back() == 0)) return;
-    interpolationHasExpression.back() = true;
+        (text[0] == '}' && interpolations.back().braceDepth == 0)) return;
+    interpolations.back().hasHoleToken = true;
+}
+
+void check_ascii(const char* text, int length)
+{
+    for (int i = 0; i < length; ++i)
+        if (static_cast<unsigned char>(text[i]) >= 0x80)
+            throw std::runtime_error("non-ASCII byte is not allowed at line " + std::to_string(yylloc.first_line));
 }
 
 // Обновляет диапазон лексемы и счётчики входа с учётом CRLF
@@ -604,10 +608,7 @@ void reset_lexer()
 {
     reset_layout();
     clear_pending_tokens();
-    braceStack.clear();
-    interpolationHasExpression.clear();
-    interpolationText.clear();
-    interpolationStarts.clear();
+    interpolations.clear();
     yy_start_stack_ptr = 0;
     BEGIN(INITIAL);
     inputLine = inputColumn = yylineno = 1;
