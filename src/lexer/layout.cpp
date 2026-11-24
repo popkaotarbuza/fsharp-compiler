@@ -1,720 +1,877 @@
-#include "lexer.hpp"
-#include "layout_context.hpp"
+#include "layout.hpp"
 
 #include <algorithm>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
-enum class TypeApplicationDecision { MoreInput, Comparison, Application };
+// ----- Приём, выдача и завершение потока -----
 
-// §15.3: это проверка формы токенов, а не разбор типа. Например, две запятые
-// проходят фильтр, но затем отклоняются правилами type_arguments в Bison.
-struct TypeApplicationProbe {
-    bool active = false;
-    size_t checked = 0;
-    std::vector<int> closing;
-
-    void reset() { active = false; checked = 0; closing.clear(); }
-
-    bool permitted(int code) {
-        switch (code) {
-        case IDENTIFIER: case TYPE_PARAMETER: case WILDCARD: case COMMA: case OP_MUL:
-        case LBRACKET: case RBRACKET: case NEWLINE:
-        // В этом лексере long-ident разбит на отдельные имена и DOT.
-        case DOT: case KW_GLOBAL: case KW_VOID: return true;
-        default: return false;
-        }
-    }
-
-    TypeApplicationDecision scan(const std::vector<Token>& input, size_t first, size_t& length) {
-        if (!active) {
-            closing.push_back(OP_GT);
-            checked = 1; // Начальный '<' уже проверен вызывающей стороной.
-            active = true;
-        }
-        while (first + checked < input.size()) {
-            const int code = input[first + checked].kind;
-            if (!code) { reset(); return TypeApplicationDecision::Comparison; }
-            if (code == OP_LT || code == LPAREN) {
-                closing.push_back(code == OP_LT ? OP_GT : RPAREN);
-            } else if (code == OP_GT || code == RPAREN) {
-                if (closing.back() != code) { reset(); return TypeApplicationDecision::Comparison; }
-                closing.pop_back();
-                if (closing.empty()) {
-                    length = checked + 1;
-                    reset();
-                    return TypeApplicationDecision::Application;
-                }
-            } else if (closing.size() == 1 && !permitted(code)) {
-                reset();
-                return TypeApplicationDecision::Comparison;
-            }
-            // Внутри согласованных (...) и <...> §15.3 допускает произвольные
-            // токены; их пригодность в качестве типа проверяет только Bison.
-            ++checked;
-        }
-        return TypeApplicationDecision::MoreInput;
-    }
-};
-
-enum class LayoutLifecycle { Reading, Closing, Exhausted };
-
-bool contains(const Stops& stops, int code) {
-    return std::find(stops.begin(), stops.end(), code) != stops.end();
+void Layout::clear()
+{
+    input.clear(); stack.clear(); previousKind = 0;
+    previousLocation = eofLocation = {1, 1, 1, 1};
+    state = LayoutState::Reading; rootStarted = false;
+    traceEnabled = std::getenv("FSHARP_LAYOUT_TRACE") != nullptr;
+    metrics = {};
+    acceptsBeforeFailure = stepsBeforeFailure = -1;
 }
+
+void Layout::accept(Token token)
+{
+    if (state != LayoutState::Reading) throw std::runtime_error("layout: token received after EOF");
+    if (token.kind == NEWLINE && !input.empty() && input.back().kind == NEWLINE) return;
+    checkpoint(acceptsBeforeFailure);
+    input.push_back(takeToken(token));
+    ++metrics.accepted;
+    metrics.maxPending = std::max(metrics.maxPending, pendingTokenCount());
+}
+
+void Layout::finish(const YYLTYPE& loc)
+{
+    if (state != LayoutState::Reading) return;
+    input.emplace_back(0, YYSTYPE{}, loc);
+    eofLocation = loc; state = LayoutState::Closing;
+}
+
+bool Layout::pop(Token& output)
+{
+    for (;;) {
+        if (state == LayoutState::Exhausted) return false;
+        if (state == LayoutState::Reading && pendingTokenCount() < 2) return false;
+        if (!rootStarted) {
+            skipNewline();
+            if (input.empty()) return false;
+            if (!currentTokenKind()) { state = LayoutState::Exhausted; return false; }
+            rootStarted = true;
+            pushSequence({currentTokenLocation().first_column, {}}, SequenceDomain::Program);
+            continue;
+        }
+        if (stack.empty()) {
+            skipNewline();
+            if (currentTokenKind()) fail("unexpected indentation or block terminator");
+            state = LayoutState::Exhausted; return false;
+        }
+        checkpoint(stepsBeforeFailure);
+        metrics.maxDepth = std::max(metrics.maxDepth, stack.size());
+        if (traceEnabled) traceInput();
+        const std::size_t oldDepth = stack.size();
+        const StepResult result = stepTop(output);
+        if (traceEnabled && oldDepth != stack.size()) std::cerr << "layout " << (stack.size() > oldDepth ? "open" : "close")
+            << " depth=" << stack.size() << '\n';
+        if (result == StepResult::Emit) {
+            if (traceEnabled) std::cerr << "layout output=" << tokenName(output.kind) << (output.isVirtual ? " virtual" : " raw") << '\n';
+            return true;
+        }
+    }
+}
+
+YYLTYPE Layout::endLocation() const
+{
+    return eofLocation;
+}
+
+// ----- Диагностика, трассировка и тестовые отказы -----
+
+LayoutMetrics Layout::getMetrics() const
+{
+    return metrics;
+}
+
+void Layout::injectFailure(int accepts, int steps)
+{
+    acceptsBeforeFailure = accepts; stepsBeforeFailure = steps;
+}
+
+void Layout::fail(const char* message) const
+{
+    const Token& token = tokenAfterOptionalNewline();
+    yylloc = token.location;
+    if (token.kind == RESERVED_WORD) {
+        throw std::runtime_error(reservedWordMessage(*token.semanticValue.text));
+    }
+    throw std::runtime_error("layout: " + std::string(message));
+}
+
+void Layout::traceInput() const
+{
+    std::cerr << "layout incoming=" << tokenName(currentTokenKind()) << " context=" << stack.back().traceName() << '\n';
+    std::cerr << "Context stack:\n";
+    std::size_t depth = 0;
+    for (const Context& context : stack) {
+        const int column = context.boundaryColumn();
+        std::cerr << std::string(depth++ * 2, ' ') << context.traceName() << " offside=" << column << '\n';
+    }
+}
+
+void Layout::checkpoint(int& remaining)
+{
+    if (remaining == 0) { remaining = -1; throw std::bad_alloc(); }
+    if (remaining > 0) --remaining;
+}
+
+// ----- Очередь токенов и границы чтения -----
+
+bool contains(const Stops& stopTokens, int code) {
+    return std::find(stopTokens.begin(), stopTokens.end(), code) != stopTokens.end();
+}
+
 Boundary stopping(Boundary boundary, std::initializer_list<int> extra) {
-    boundary.stops.insert(boundary.stops.end(), extra);
+    boundary.stopTokens.insert(boundary.stopTokens.end(), extra);
     return boundary;
 }
 
-class Layout {
-    // Обычно нужны два токена. Только кандидат §15.3 требует просмотра до
-    // согласованного '>' либо первого неподходящего токена/EOF.
-    std::vector<Token> input;
-    size_t inputFirst = 0;
-    TypeApplicationProbe typeProbe;
-    size_t typeTokensRemaining = 0;
-    bool typeMarkerIssued = false;
-    bool previousTypeClose = false;
-    // После добавления контекста нельзя пользоваться прежними ссылками на стек:
-    // все необходимые параметры копируются до push, затем обработчик возвращается.
-    std::vector<Context> stack;
-    int previousKind = 0;
-    YYLTYPE previousLocation{1, 1, 1, 1};
-    YYLTYPE eofLocation{1, 1, 1, 1};
-    LayoutLifecycle lifecycle = LayoutLifecycle::Reading;
-    bool started = false;
-    bool trace = false;
-    LayoutMetrics metrics;
-    int failAccept = -1, failStep = -1;
+std::size_t Layout::pendingTokenCount() const
+{
+    return input.size();
+}
 
-    void checkpoint(int& remaining) {
-        if (remaining == 0) { remaining = -1; throw std::bad_alloc(); }
-        if (remaining > 0) --remaining;
-    }
+int Layout::currentTokenKind() const
+{
+    return input.front().kind;
+}
 
-    size_t pending() const { return input.size() - inputFirst; }
-    int kind() const { return input[inputFirst].kind; }
-    const YYLTYPE& location() const { return input[inputFirst].location; }
-    size_t next() const { return kind() == NEWLINE ? 1 : 0; }
-    const Token& following() const { return input[inputFirst + next()]; }
-    void discard_front() {
-        ++inputFirst;
-        // Геометрическое уплотнение даёт линейную суммарную стоимость даже
-        // для длинного подтверждённого списка аргументов типа.
-        if (inputFirst >= pending()) {
-            input.erase(input.begin(), input.begin() + inputFirst);
-            inputFirst = 0;
-        }
-    }
-    void lines() { if (!input.empty() && kind() == NEWLINE) discard_front(); }
-    bool stopped(const Boundary& b) const { return !kind() || contains(b.stops, kind()); }
-    void close() { stack.pop_back(); }
-    void fail(const char* message) const {
-        const YYLTYPE& errorLocation = following().location;
-        throw std::runtime_error("layout: " + std::string(message) + " at line " +
-            std::to_string(errorLocation.first_line) + ", column " + std::to_string(errorLocation.first_column));
-    }
-    Token take() {
-        Token token = takeToken(input[inputFirst]);
-        discard_front();
-        previousKind = token.kind;
-        previousLocation = token.location;
-        previousTypeClose = typeTokensRemaining == 1;
-        if (typeTokensRemaining) --typeTokensRemaining;
-        typeMarkerIssued = false;
-        typeProbe.reset();
-        return token;
-    }
-    Token hidden(int code) const {
-        YYLTYPE loc = following().location;
-        loc.last_line = loc.first_line;
-        loc.last_column = loc.first_column;
-        return Token{code, {}, loc, true};
-    }
-    Token expect(int code) {
-        if (kind() != code) fail("missing block introducer or closing delimiter");
-        return take();
-    }
-    bool continuation(int code, int column) {
-        if (following().kind != code || (next() && following().location.first_column != column)) return false;
-        lines(); return true;
-    }
-    // §15.1.9: только настоящие infix, а не DOT/COMMA/присваивание.
-    bool infix(int code) const {
-        switch (code) {
-        case OP_PLUS: case OP_MINUS: case OP_MUL: case OP_DIV: case OP_MOD:
-        case OP_EQUAL_OR_EQUALS_SIGN: case OP_NOT_EQUAL: case OP_LT: case OP_LE:
-        case OP_GT: case OP_GE: case OP_BOOL_AND: case OP_BOOL_OR:
-        case OP_CONS: case RANGE: return true;
-        default: return false;
-        }
-    }
-    bool boundary(const Boundary& b) const {
-        if (kind() != NEWLINE) return false;
-        const Token& token = following();
-        if (!token.kind) return true;
-        const int column = token.location.first_column;
-        // Конечная позиция нужна буквально по §15.1.9: infix допускает вынос
-        // влево на длину оператора + один пробел. Это не оценка ширины выражения.
-        if (infix(token.kind) && token.location.last_line == token.location.first_line &&
-            token.location.last_column + 1 >= b.column) return false;
-        // После оператора ожидается операнд; исключение не переносится через
-        // границу внешнего блока и не применяется к разделителям коллекций.
-        if (((infix(previousKind) && !previousTypeClose) || previousKind == DOT || previousKind == COMMA) &&
-            column >= b.column) return false;
-        if (token.kind == DOT && column >= b.column) return false;
-        if (token.kind == BAR && column == b.column) {
-            for (const Context& context : stack)
-                if ((context.kind == ContextKind::Type || context.kind == ContextKind::Module) &&
-                    context.type.boundary.column == column) return false;
-        }
-        return column <= b.column;
-    }
-    bool adjacent_call() const {
-        if (previousLocation.last_line != location().first_line ||
-            previousLocation.last_column != location().first_column) return false;
-        if (previousTypeClose) return true;
-        switch (previousKind) {
-        case IDENTIFIER: case RPAREN: case RBRACKET: case ARRAY_END:
-        case INT_LITERAL: case FLOAT32_LITERAL: case FLOAT64_LITERAL:
-        case DECIMAL_LITERAL: case STRING_LITERAL: case BYTE_STRING_LITERAL: case CHAR_LITERAL:
-        case BOOL_TRUE: case BOOL_FALSE: case KW_BASE: case KW_NULL: return true;
-        default: return false;
-        }
-    }
-    void expression(Boundary b) { stack.emplace_back(VanillaContext{b}); }
-    void sequence(Boundary b, SequenceDomain domain, bool wrapped = false) {
-        SequenceContext seq{b};
-        seq.domain = domain;
-        seq.wrapped = wrapped;
-        seq.parentColumn = seq.boundary.column;
-        stack.emplace_back(seq);
-    }
-    void body(Boundary b, ContextKind owner = ContextKind::SeqBlock) {
-        sequence(b, SequenceDomain::Expressions, true);
-        stack.back().sequence.owner = owner;
-    }
-    void clauses(Boundary b) { stack.emplace_back(MatchClausesContext{b}); }
-    void item(Boundary b) {
-        switch (kind()) {
-        case KW_LET: case KW_USE: case KW_USE_BANG:
-            stack.emplace_back(BindingContext{b, kind() == KW_LET ? BindingKind::Value : BindingKind::Resource});
-            break;
-        case KW_MEMBER: case KW_OVERRIDE: case KW_DEFAULT:
-            stack.emplace_back(BindingContext{b, BindingKind::Member}); break;
-        case KW_ABSTRACT:
-            stack.emplace_back(BindingContext{b, BindingKind::AbstractMember}); break;
-        case KW_NEW:
-            // §15.1.6: new Type(...) — выражение, new (...) = ... — Member.
-            if (pending() > 1 && (input[inputFirst + 1].kind == IDENTIFIER || input[inputFirst + 1].kind == KW_GLOBAL))
-                expression(b);
-            else stack.emplace_back(BindingContext{b, BindingKind::Constructor});
-            break;
-        case KW_TYPE: case KW_MODULE:
-            stack.emplace_back(TypeContext{b, kind() == KW_TYPE ? ContextKind::Type : ContextKind::Module}); break;
-        case KW_INTERFACE: stack.emplace_back(AugmentContext{b}); break;
-        case KW_EXTERN: b.applications = false; expression(b); break;
-        default: expression(b); break;
-        }
-    }
+const YYLTYPE& Layout::currentTokenLocation() const
+{
+    return input.front().location;
+}
 
-    bool step(SequenceContext& c, Token& out) {
-        switch (c.phase) {
-        case SequencePhase::Start:
-            c.startsOnNewLine = kind() == NEWLINE;
-            c.phase = SequencePhase::NextItem;
-            if (c.wrapped) { out = hidden(OBLOCKBEGIN); return true; }
-            return false;
-        case SequencePhase::NextItem: {
-            const Token& token = following();
-            if (!token.kind || contains(c.boundary.stops, token.kind) ||
-                (next() && token.location.first_column < c.boundary.column)) {
-                if (c.wrapped && c.separator == SequenceSeparator::None) fail("empty body");
-                c.phase = SequencePhase::Complete; return false;
-            }
-            if (c.wrapped && c.separator == SequenceSeparator::None) {
-                const int column = c.startsOnNewLine ? token.location.first_column : c.parentColumn + 1;
-                if (c.startsOnNewLine && column <= c.parentColumn &&
-                    !(token.kind == KW_MATCH && column == c.parentColumn)) fail("body must be indented");
-                c.boundary.column = column;
-            } else if (c.wrapped && !c.startsOnNewLine && next() &&
-                       token.location.first_column <= c.parentColumn) {
-                c.phase = SequencePhase::Complete; return false;
-            }
-            lines(); c.phase = SequencePhase::ReadingItem;
-            if (c.separator != SequenceSeparator::None) {
-                out = hidden(c.domain == SequenceDomain::Expressions && c.separator == SequenceSeparator::Binding
-                    ? ODECLEND : OBLOCKSEP);
-                return true;
-            }
-            return false;
-        }
-        case SequencePhase::ReadingItem: {
-            if (kind() == KW_STATIC) { out = take(); return true; }
-            c.separator = kind() == KW_LET || kind() == KW_USE || kind() == KW_USE_BANG
-                ? SequenceSeparator::Binding : SequenceSeparator::Expression;
-            Boundary b = c.boundary;
-            if (c.domain == SequenceDomain::Expressions) b.stops.push_back(SEMICOLON);
-            if (c.wrapped && !c.startsOnNewLine) b.column = c.parentColumn;
-            c.phase = SequencePhase::AfterItem; item(b); return false;
-        }
-        case SequencePhase::AfterItem:
-            if (c.domain == SequenceDomain::Expressions && c.separator == SequenceSeparator::Binding && kind() == KW_IN) {
-                c.phase = SequencePhase::ExplicitInBody; out = take(); return true;
-            }
-            if (c.domain == SequenceDomain::Expressions && kind() == SEMICOLON) {
-                c.separator = SequenceSeparator::None; c.phase = SequencePhase::NextItem;
-                out = take(); return true;
-            }
-            c.phase = kind() == NEWLINE ? SequencePhase::NextItem : SequencePhase::Complete;
-            return false;
-        case SequencePhase::ExplicitInBody:
-            c.phase = SequencePhase::Complete; body(c.boundary); return false;
-        case SequencePhase::Complete:
-            if (c.wrapped || c.endOnly) out = hidden(OBLOCKEND);
-            { const bool emitted = c.wrapped || c.endOnly; close(); return emitted; }
-        }
-        throw std::runtime_error("invalid sequence state");
-    }
+bool Layout::atNewline() const
+{
+    return currentTokenKind() == NEWLINE;
+}
 
-    bool step(VanillaContext& c, Token& out) {
-        if (c.phase == ExpressionPhase::AwaitingChild) { close(); return false; }
-        if (c.phase == ExpressionPhase::AssignmentRight) {
-            c.phase = ExpressionPhase::Reading;
-            if (kind() == NEWLINE) { c.phase = ExpressionPhase::AwaitingChild; body(c.boundary); }
-            return false;
-        }
-        if (stopped(c.boundary) || boundary(c.boundary)) { close(); return false; }
-        if (kind() == NEWLINE) { lines(); return false; }
-        if (kind() == RPAREN || kind() == RBRACKET || kind() == ARRAY_END || kind() == RBRACE)
-            fail("mismatched closing delimiter");
-        const Boundary b = c.boundary;
-        switch (kind()) {
-        case KW_IF: case KW_ELIF:
-            c.phase = ExpressionPhase::AwaitingChild;
-            stack.emplace_back(IfContext{b, location().first_column}); break;
-        case KW_FUN:
-            c.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(FunContext{b}); break;
-        case KW_FUNCTION:
-            c.phase = ExpressionPhase::AwaitingChild;
-            stack.emplace_back(MatchContext{b, MatchPhase::Clauses, ContextKind::Function}); break;
-        case KW_MATCH:
-            c.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(MatchContext{b}); break;
-        case KW_FOR: case KW_WHILE:
-            c.phase = ExpressionPhase::AwaitingChild;
-            stack.emplace_back(LoopContext{b, kind() == KW_FOR ? ContextKind::For : ContextKind::While}); break;
-        case KW_DO:
-            c.phase = ExpressionPhase::AwaitingChild; body(b); break;
-        case KW_TRY:
-            c.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(TryContext{b}); break;
-        case OP_ASSIGN: c.phase = ExpressionPhase::AssignmentRight; break;
-        case KW_BEGIN: case LPAREN: case LBRACKET: case ARRAY_START: case LBRACE: {
-            const int open = kind();
-            const int end = open == LPAREN ? RPAREN : open == LBRACKET ? RBRACKET :
-                open == ARRAY_START ? ARRAY_END : open == KW_BEGIN ? KW_END : RBRACE;
-            const ParenContent content = open == KW_BEGIN ? ParenContent::ExplicitBlock :
-                !b.applications ? ParenContent::Header :
-                open == LBRACE && previousKind == IDENTIFIER ? ParenContent::Computation :
-                open == LPAREN ? ParenContent::Expressions :
-                open == LBRACKET || open == ARRAY_START ? ParenContent::Collection : ParenContent::Header;
-            const bool app = b.applications && open == LPAREN && adjacent_call();
-            stack.emplace_back(ParenContext{b, open, end, content});
-            if (app) { out = hidden(HIGH_PRECEDENCE_APP); return true; }
-            return false;
-        }
-        default: break;
-        }
-        out = take(); return true;
-    }
+const Token& Layout::tokenAfterOptionalNewline() const
+{
+    return input[atNewline() ? 1 : 0];
+}
 
-    bool step(BindingContext& c, Token& out) {
-        switch (c.phase) {
-        case BindingPhase::Header: {
-            // Открывающее ключевое слово ещё находится во входе.
-            out = take(); c.phase = BindingPhase::EqualsOrWith;
-            Boundary b = stopping(c.boundary, {OP_EQUAL_OR_EQUALS_SIGN}); b.applications = false;
-            if (c.kind == BindingKind::Member) b.stops.push_back(KW_WITH);
-            expression(b); return true;
-        }
-        case BindingPhase::EqualsOrWith:
-            if (c.kind == BindingKind::Member && (kind() == KW_WITH || continuation(KW_WITH, c.boundary.column))) {
-                out = take(); c.phase = BindingPhase::Complete;
-                stack.emplace_back(AccessorContext{c.boundary}); return true;
-            }
-            if (kind() != OP_EQUAL_OR_EQUALS_SIGN) { close(); return false; }
-            c.phase = BindingPhase::Body; out = take(); return true;
-        case BindingPhase::Body: case BindingPhase::AndBody: {
-            Boundary b = stopping(c.boundary, {KW_AND, KW_IN});
-            if (c.kind == BindingKind::Constructor) b.stops.push_back(KW_THEN);
-            c.phase = BindingPhase::AfterBody; body(b); return false;
-        }
-        case BindingPhase::AfterBody:
-            if (c.kind == BindingKind::Value && continuation(KW_AND, c.boundary.column)) {
-                c.phase = BindingPhase::AndHeader; out = take(); return true;
-            }
-            if (c.kind == BindingKind::Constructor && continuation(KW_THEN, c.boundary.column)) {
-                c.phase = BindingPhase::ConstructorThenBody; out = take(); return true;
-            }
-            close(); return false;
-        case BindingPhase::AndHeader: {
-            c.phase = BindingPhase::AndEquals;
-            Boundary b = stopping(c.boundary, {OP_EQUAL_OR_EQUALS_SIGN}); b.applications = false;
-            expression(b); return false;
-        }
-        case BindingPhase::AndEquals: c.phase = BindingPhase::AndBody; out = expect(OP_EQUAL_OR_EQUALS_SIGN); return true;
-        case BindingPhase::ConstructorThenBody: c.phase = BindingPhase::Complete; body(c.boundary); return false;
-        case BindingPhase::Complete: close(); return false;
-        }
-        throw std::runtime_error("invalid binding state");
-    }
+void Layout::skipNewline()
+{
+    if (!input.empty() && atNewline()) input.pop_front();
+}
 
-    bool step(IfContext& c, Token& out) {
-        switch (c.phase) {
-        case IfPhase::Condition: c.phase = IfPhase::Then; expression(stopping(c.boundary, {KW_THEN})); return false;
-        case IfPhase::Then:
-            if (following().kind == KW_THEN && following().location.first_column >= c.keywordColumn) lines();
-            c.phase = IfPhase::ThenBody; out = expect(KW_THEN); return true;
-        case IfPhase::ThenBody:
-            c.phase = IfPhase::ElseOrEnd; body(stopping(c.boundary, {KW_ELSE, KW_ELIF}), ContextKind::Then); return false;
-        case IfPhase::ElseOrEnd:
-            if ((following().kind == KW_ELSE || following().kind == KW_ELIF) &&
-                (!next() || following().location.first_column >= c.keywordColumn)) lines();
-            if (kind() == KW_ELSE) { c.phase = IfPhase::ElseBody; out = take(); return true; }
-            if (kind() == KW_ELIF) { c.phase = IfPhase::Complete; expression(c.boundary); return false; }
-            close(); return false;
-        case IfPhase::ElseBody: c.phase = IfPhase::Complete; body(c.boundary, ContextKind::Else); return false;
-        case IfPhase::Complete: close(); return false;
-        }
-        throw std::runtime_error("invalid if state");
-    }
-    bool step(FunContext& c, Token& out) {
-        switch (c.phase) {
-        case FunPhase::Parameters: {
-            c.phase = FunPhase::Arrow; Boundary b = stopping(c.boundary, {ARROW});
-            b.applications = false; expression(b); return false;
-        }
-        case FunPhase::Arrow: c.phase = FunPhase::Body; out = expect(ARROW); return true;
-        case FunPhase::Body: c.phase = FunPhase::Complete; body(c.boundary); return false;
-        case FunPhase::Complete: close(); return false;
-        }
-        throw std::runtime_error("invalid fun state");
-    }
-    bool step(MatchContext& c, Token& out) {
-        switch (c.phase) {
-        case MatchPhase::Scrutinee: c.phase = MatchPhase::With; expression(stopping(c.boundary, {KW_WITH})); return false;
-        case MatchPhase::With:
-            if (following().kind == KW_WITH && following().location.first_column >= c.boundary.column) lines();
-            c.phase = MatchPhase::Clauses; out = expect(KW_WITH); return true;
-        case MatchPhase::Clauses: c.phase = MatchPhase::Complete; clauses(c.boundary); return false;
-        case MatchPhase::Complete: close(); return false;
-        }
-        throw std::runtime_error("invalid match state");
-    }
-    bool step(MatchClausesContext& c, Token& out) {
-        switch (c.phase) {
-        case ClausePhase::Start: lines(); c.barColumn = location().first_column; c.phase = ClausePhase::Bar; return false;
-        case ClausePhase::Bar:
-            if (kind() != BAR) {
-                if (!c.hasClause) fail("match cases require a leading '|'");
-                c.phase = ClausePhase::Complete; return false;
-            }
-            c.hasClause = true; c.phase = ClausePhase::Pattern; out = take(); return true;
-        case ClausePhase::Pattern:
-            c.phase = ClausePhase::GuardOrArrow; expression({c.barColumn, {KW_WHEN, ARROW}, false}); return false;
-        case ClausePhase::GuardOrArrow:
-            if (kind() == KW_WHEN) { c.phase = ClausePhase::Guard; out = take(); return true; }
-            c.phase = ClausePhase::Arrow; return false;
-        case ClausePhase::Guard: c.phase = ClausePhase::Arrow; expression({c.barColumn, {ARROW}}); return false;
-        case ClausePhase::Arrow: c.phase = ClausePhase::Body; out = expect(ARROW); return true;
-        case ClausePhase::Body: {
-            c.phase = ClausePhase::Next; Boundary b = stopping(c.boundary, {BAR}); b.column = c.barColumn;
-            body(b); return false;
-        }
-        case ClausePhase::Next:
-            if (following().kind == BAR && (!next() || following().location.first_column == c.barColumn)) {
-                lines(); c.phase = ClausePhase::Bar;
-            } else c.phase = ClausePhase::Complete;
-            return false;
-        case ClausePhase::Complete: out = hidden(OBLOCKEND); close(); return true;
-        }
-        throw std::runtime_error("invalid clause state");
-    }
-    bool step(LoopContext& c, Token& out) {
-        switch (c.phase) {
-        case LoopPhase::Header: c.phase = LoopPhase::Do; expression({c.boundary.column, {KW_DO}}); return false;
-        case LoopPhase::Do:
-            if (following().kind == KW_DO && following().location.first_column >= c.boundary.column) lines();
-            c.phase = LoopPhase::Body; out = expect(KW_DO); return true;
-        case LoopPhase::Body: c.phase = LoopPhase::Done; body(stopping(c.boundary, {KW_DONE}), ContextKind::Do); return false;
-        case LoopPhase::Done:
-            if (following().kind == KW_DONE && following().location.first_column >= c.boundary.column) lines();
-            out = kind() == KW_DONE ? take() : hidden(ODONE); close(); return true;
-        }
-        throw std::runtime_error("invalid loop state");
-    }
-    bool step(TryContext& c, Token& out) {
-        switch (c.phase) {
-        case TryPhase::Body: c.phase = TryPhase::HandlerKeyword; body({c.boundary.column, {KW_WITH, KW_FINALLY}}); return false;
-        case TryPhase::HandlerKeyword:
-            lines();
-            if (kind() == KW_WITH) { c.phase = TryPhase::Clauses; out = take(); }
-            else { c.phase = TryPhase::FinallyBody; out = expect(KW_FINALLY); }
-            return true;
-        case TryPhase::Clauses: c.phase = TryPhase::Done; clauses(c.boundary); return false;
-        case TryPhase::FinallyBody: c.phase = TryPhase::Done; body(c.boundary); return false;
-        case TryPhase::Done: out = hidden(ODONE); close(); return true;
-        }
-        throw std::runtime_error("invalid try state");
-    }
-    bool step(ParenContext& c, Token& out) {
-        switch (c.phase) {
-        case ParenPhase::Open: c.phase = ParenPhase::Body; out = expect(c.opening); return true;
-        case ParenPhase::Body:
-            lines(); c.elementColumn = location().first_column;
-            if (c.content == ParenContent::Collection) { c.phase = ParenPhase::Element; return false; }
-            c.phase = ParenPhase::Close;
-            if (kind() == c.closing) return false;
-            if (c.content == ParenContent::Header) expression({-1, {c.closing}, c.boundary.applications});
-            else sequence({c.elementColumn, {c.closing}}, SequenceDomain::Expressions);
-            return false;
-        case ParenPhase::Element:
-            if (!kind() || kind() == c.closing) { c.phase = ParenPhase::Close; return false; }
-            c.phase = ParenPhase::AfterElement;
-            expression({c.elementColumn, {SEMICOLON, c.closing}, c.boundary.applications}); return false;
-        case ParenPhase::AfterElement:
-            if (kind() == SEMICOLON) { c.phase = ParenPhase::NextElement; out = take(); return true; }
-            if (kind() == NEWLINE) {
-                lines(); c.phase = ParenPhase::NextElement;
-                if (kind() != c.closing) { out = hidden(OBLOCKSEP); return true; }
-                return false;
-            }
-            c.phase = ParenPhase::Close; return false;
-        case ParenPhase::NextElement: lines(); c.phase = ParenPhase::Element; return false;
-        case ParenPhase::Close: lines(); out = expect(c.closing); close(); return true;
-        }
-        throw std::runtime_error("invalid paren state");
-    }
-    bool step(TypeContext& c, Token& out) {
-        switch (c.phase) {
-        case TypePhase::Header:
-            out = take(); c.phase = TypePhase::Equals;
-            { Boundary b = stopping(c.boundary, {OP_EQUAL_OR_EQUALS_SIGN}); b.applications = false; expression(b); }
-            return true;
-        case TypePhase::Equals:
-            if (kind() != OP_EQUAL_OR_EQUALS_SIGN) { close(); return false; }
-            c.phase = TypePhase::ChooseBody; out = take(); return true;
-        case TypePhase::ChooseBody: {
-            c.bodyOnNewLine = kind() == NEWLINE; lines(); c.phase = TypePhase::Body; return false;
-        }
-        case TypePhase::Body: {
-            const int column = location().first_column;
-            if (c.bodyOnNewLine && column <= c.boundary.column && kind() != BAR) fail("type/module body must be indented");
-            const bool members = kind() == KW_LET || kind() == KW_MEMBER || kind() == KW_STATIC || kind() == KW_DO ||
-                kind() == KW_INHERIT || kind() == KW_OVERRIDE || kind() == KW_DEFAULT || kind() == KW_ABSTRACT ||
-                kind() == KW_VAL || kind() == KW_NEW || (kind() == KW_INTERFACE && pending() > 1 &&
-                (input[inputFirst + 1].kind == IDENTIFIER || input[inputFirst + 1].kind == KW_GLOBAL));
-            c.phase = TypePhase::End;
-            if (c.kind == ContextKind::Module || members) {
-                Boundary b = c.boundary; b.column = column;
-                // Обёртка выдаётся здесь: старт SeqBlock не должен переопределить его колонку.
-                sequence(b, SequenceDomain::Declarations);
-                out = hidden(OBLOCKBEGIN); return true;
-            }
-            if (kind() == KW_CLASS || kind() == KW_STRUCT || kind() == KW_INTERFACE) {
-                c.explicitEnd = KW_END; out = take(); return true;
-            }
-            if (kind() == LBRACE) {
-                c.phase = TypePhase::Complete;
-                { Boundary b = c.boundary; b.applications = false;
-                  stack.emplace_back(ParenContext{b, LBRACE, RBRACE, ParenContent::Collection}); }
-                return false;
-            }
-            c.phase = TypePhase::Complete;
-            { Boundary b = c.boundary; b.applications = false; expression(b); }
-            return false;
-        }
-        case TypePhase::End:
-            if (c.explicitEnd) {
-                lines(); c.phase = TypePhase::Complete;
-                // Для явного тела нужен собственный завершающий контекст.
-                stack.emplace_back(ParenContext{{location().first_column, {}}, 0, KW_END, ParenContent::Header, ParenPhase::Close});
-                sequence({location().first_column, {KW_END}}, SequenceDomain::Declarations);
-                out = hidden(OBLOCKBEGIN);
-                // Последовательность сама создаст $end перед KW_END через wrapped.
-                stack.back().sequence.endOnly = true;
-                return true;
-            }
-            out = hidden(OBLOCKEND); close(); return true;
-        case TypePhase::Complete: close(); return false;
-        }
-        throw std::runtime_error("invalid type state");
-    }
-    bool step(AccessorContext& c, Token& out) {
-        switch (c.phase) {
-        case AccessorPhase::Start:
-            lines(); c.phase = AccessorPhase::Header;
-            if (kind() == KW_AND) { out = take(); return true; }
-            return false;
-        case AccessorPhase::Header: {
-            lines(); c.phase = AccessorPhase::Equals;
-            Boundary b = stopping(c.boundary, {OP_EQUAL_OR_EQUALS_SIGN}); b.applications = false;
-            expression(b); return false;
-        }
-        case AccessorPhase::Equals: c.phase = AccessorPhase::Body; out = expect(OP_EQUAL_OR_EQUALS_SIGN); return true;
-        case AccessorPhase::Body: c.phase = AccessorPhase::Next; body(stopping(c.boundary, {KW_AND})); return false;
-        case AccessorPhase::Next:
-            if (following().kind == KW_AND && following().location.first_column > c.boundary.column) {
-                lines(); c.phase = AccessorPhase::Start; return false;
-            }
-            c.phase = AccessorPhase::Complete; return false;
-        case AccessorPhase::Complete: out = hidden(OBLOCKEND); close(); return true;
-        }
-        throw std::runtime_error("invalid accessor state");
-    }
-    bool step(AugmentContext& c, Token& out) {
-        switch (c.phase) {
-        case AugmentPhase::Header:
-            out = take(); c.phase = AugmentPhase::With;
-            { Boundary b = stopping(c.boundary, {KW_WITH}); b.applications = false; expression(b); }
-            return true;
-        case AugmentPhase::With:
-            if (kind() != KW_WITH) { close(); return false; }
-            c.phase = AugmentPhase::Body; out = take(); return true;
-        case AugmentPhase::Body: {
-            lines();
-            if (location().first_column <= c.boundary.column) fail("interface members must be indented");
-            c.phase = AugmentPhase::Complete;
-            Boundary b = c.boundary; b.column = location().first_column;
-            sequence(b, SequenceDomain::Declarations); out = hidden(OBLOCKBEGIN); return true;
-        }
-        case AugmentPhase::Complete: out = hidden(OBLOCKEND); close(); return true;
-        }
-        throw std::runtime_error("invalid augment state");
-    }
+bool Layout::atStop(const Boundary& boundary) const
+{
+    return !currentTokenKind() || contains(boundary.stopTokens, currentTokenKind());
+}
 
-    bool step(Context& context, Token& out) {
-        // Вложенный обработчик может изменить размер стека. После его вызова
-        // ссылку context больше не используем, сразу возвращаем результат.
-        switch (context.kind) {
-        case ContextKind::SeqBlock: return step(context.sequence, out);
-        case ContextKind::Vanilla: return step(context.vanilla, out);
-        case ContextKind::Let: return step(context.binding, out);
-        case ContextKind::Member:
-            if (context.memberForm == MemberForm::Accessors) return step(context.accessors, out);
-            return step(context.binding, out);
-        case ContextKind::If: return step(context.conditional, out);
-        case ContextKind::Fun: return step(context.functionBody, out);
-        case ContextKind::Match: case ContextKind::Function: return step(context.matching, out);
-        case ContextKind::MatchClauses: return step(context.clauses, out);
-        case ContextKind::For: case ContextKind::While: return step(context.loop, out);
-        case ContextKind::Try: return step(context.exceptionHandling, out);
-        case ContextKind::Paren: return step(context.parentheses, out);
-        case ContextKind::Type: case ContextKind::Module: return step(context.type, out);
-        case ContextKind::WithAugment: return step(context.augmentation, out);
-        default: throw std::runtime_error("invalid context kind");
-        }
-    }
+Token Layout::takeCurrentToken()
+{
+    Token token = takeToken(input.front());
+    input.pop_front();
+    previousKind = token.kind;
+    previousLocation = token.location;
+    return token;
+}
 
-public:
-    void clear() {
-        input.clear(); stack.clear(); previousKind = 0;
-        inputFirst = 0;
-        typeProbe.reset(); typeTokensRemaining = 0;
-        typeMarkerIssued = previousTypeClose = false;
-        previousLocation = eofLocation = {1, 1, 1, 1};
-        lifecycle = LayoutLifecycle::Reading; started = false;
-        trace = std::getenv("FSHARP_LAYOUT_TRACE") != nullptr;
-        metrics = {};
-        failAccept = failStep = -1;
-    }
-    void accept(Token token) {
-        if (lifecycle != LayoutLifecycle::Reading) throw std::runtime_error("layout: token received after EOF");
-        if (token.kind == NEWLINE && !input.empty() && input.back().kind == NEWLINE) return;
-        checkpoint(failAccept);
-        input.push_back(takeToken(token));
-        ++metrics.accepted;
-        metrics.maxPending = std::max(metrics.maxPending, pending());
-    }
-    void finish(const YYLTYPE& loc) {
-        if (lifecycle != LayoutLifecycle::Reading) return;
-        input.emplace_back(0, YYSTYPE{}, loc);
-        eofLocation = loc; lifecycle = LayoutLifecycle::Closing;
-    }
-    bool pop(Token& out) {
-        for (;;) {
-            if (lifecycle == LayoutLifecycle::Exhausted) return false;
-            if (lifecycle == LayoutLifecycle::Reading && pending() < 2) return false;
-            if (!started) {
-                lines();
-                if (input.empty()) return false;
-                if (!kind()) { lifecycle = LayoutLifecycle::Exhausted; return false; }
-                started = true; sequence({location().first_column, {}}, SequenceDomain::Declarations); continue;
-            }
-            if (stack.empty()) {
-                lines();
-                if (kind()) fail("unexpected indentation or block terminator");
-                lifecycle = LayoutLifecycle::Exhausted; return false;
-            }
-            // §15.3 проверяется одинаково в выражениях и аннотациях. Наличие
-            // TYPEAPP не зависит от applications: этот признак управляет $app.
-            if (!typeMarkerIssued && kind() == OP_LT && previousKind == IDENTIFIER &&
-                previousLocation.last_line == location().first_line &&
-                previousLocation.last_column == location().first_column) {
-                size_t length = 0;
-                const TypeApplicationDecision decision = typeProbe.scan(input, inputFirst, length);
-                if (decision == TypeApplicationDecision::MoreInput) return false;
-                if (decision == TypeApplicationDecision::Application) {
-                    if (!typeTokensRemaining) typeTokensRemaining = length;
-                    typeMarkerIssued = true;
-                    out = hidden(HIGH_PRECEDENCE_TYAPP);
-                    return true;
-                }
-            }
-            if (typeTokensRemaining) {
-                // Содержимое подтверждённых <...> — типы, не последовательность
-                // выражений: не вставляем внутрь $sep/$begin/$app из-за переносов
-                // строк и скобок. Сами исходные токены и координаты не изменяем.
-                const bool whitespace = kind() == NEWLINE;
-                Token token = take();
-                if (whitespace) continue;
-                out = takeToken(token);
-                return true;
-            }
-            checkpoint(failStep);
-            metrics.maxDepth = std::max(metrics.maxDepth, stack.size());
-            if (trace) {
-                std::cerr << "layout incoming=" << tokenName(kind()) << " context=" << context_name(stack.back()) << '\n';
-                std::cerr << "Context stack:\n";
-                size_t depth = 0;
-                for (const Context& context : stack) {
-                    const int column = context_boundary(context).column;
-                    std::cerr << std::string(depth++ * 2, ' ') << context_name(context) << " offside=" << column << '\n';
-                }
-            }
-            const size_t oldDepth = stack.size();
-            const bool produced = step(stack.back(), out);
-            if (trace && oldDepth != stack.size()) std::cerr << "layout " << (stack.size() > oldDepth ? "open" : "close")
-                << " depth=" << stack.size() << '\n';
-            if (produced) {
-                if (trace) std::cerr << "layout output=" << tokenName(out.kind) << (out.isVirtual ? " virtual" : " raw") << '\n';
-                return true;
-            }
-        }
-    }
-    YYLTYPE end_location() const { return eofLocation; }
-    LayoutMetrics get_metrics() const { return metrics; }
-    void inject_failure(int accepts, int steps) { failAccept = accepts; failStep = steps; }
-};
+Token Layout::makeVirtualToken(int code) const
+{
+    YYLTYPE loc = tokenAfterOptionalNewline().location;
+    loc.last_line = loc.first_line;
+    loc.last_column = loc.first_column;
+    return Token{code, {}, loc, true};
+}
 
-Layout layout;
-void layout_accept(Token token) { layout.accept(takeToken(token)); }
-bool layout_pop(Token& token) { return layout.pop(token); }
-void layout_finish(const YYLTYPE& location) { layout.finish(location); }
-YYLTYPE layout_end_location() { return layout.end_location(); }
-void reset_layout() { layout.clear(); }
-LayoutMetrics layout_metrics() { return layout.get_metrics(); }
-void layout_test_fail_after(int accepts, int steps) { layout.inject_failure(accepts, steps); }
+Token Layout::takeExpectedToken(int code)
+{
+    if (currentTokenKind() != code) fail("missing block introducer or closing delimiter");
+    return takeCurrentToken();
+}
+
+// ----- Продолжение выражений и распознавание вызовов -----
+
+bool Layout::skipNewlineForContinuation(int code, int column)
+{
+    const Token& token = tokenAfterOptionalNewline();
+    if (token.kind != code || (atNewline() && token.location.first_column != column)) return false;
+    skipNewline();
+    return true;
+}
+
+bool Layout::infix(int code) const
+{
+    switch (code) {
+    case OP_PLUS: case OP_MINUS: case OP_MUL: case OP_DIV: case OP_MOD:
+    case OP_EQUAL_OR_EQUALS_SIGN: case OP_NOT_EQUAL: case OP_LT: case OP_LE:
+    case OP_GT: case OP_GE: case OP_BOOL_AND: case OP_BOOL_OR:
+    case RANGE: return true;
+    default: return false;
+    }
+}
+
+bool Layout::endsAtNewline(const Boundary& boundary) const
+{
+    if (!atNewline()) return false;
+    const Token& token = tokenAfterOptionalNewline();
+    if (!token.kind) return true;
+    const int column = token.location.first_column;
+    // Перенесённый оператор может выступать влево на свою длину и один пробел
+    if (infix(token.kind) && token.location.last_line == token.location.first_line &&
+        token.location.last_column + 1 >= boundary.column) return false;
+    // После оператора ищем правый операнд только внутри текущего блока
+    if ((infix(previousKind) || previousKind == DOT || previousKind == COMMA) &&
+        column >= boundary.column) return false;
+    if (token.kind == DOT && column >= boundary.column) return false;
+    // Вариант перечисления может начинаться в колонке объявления типа
+    if (token.kind == BAR && column == boundary.column) {
+        for (const Context& context : stack)
+            if (context.kind() == ContextKind::Type &&
+                context.type.boundary.column == column) return false;
+    }
+    return column <= boundary.column;
+}
+
+static bool endsApplicationTerm(int kind)
+{
+    switch (kind) {
+    case IDENTIFIER: case RPAREN: case RBRACKET: case ARRAY_END:
+    case INT_LITERAL: case FLOAT64_LITERAL: case STRING_LITERAL: case CHAR_LITERAL:
+    case BOOL_TRUE: case BOOL_FALSE: return true;
+    default: return false;
+    }
+}
+
+static bool startsSignedArgument(int kind)
+{
+    switch (kind) {
+    case IDENTIFIER: case INT_LITERAL: case FLOAT64_LITERAL:
+    case LPAREN: case STRING_LITERAL: case CHAR_LITERAL: case ARRAY_START:
+    case BOOL_TRUE: case BOOL_FALSE: case KW_BASE: case KW_NEW: return true;
+    default: return false;
+    }
+}
+
+bool Layout::adjacentCall() const
+{
+    return previousLocation.last_line == currentTokenLocation().first_line &&
+        previousLocation.last_column == currentTokenLocation().first_column &&
+        endsApplicationTerm(previousKind);
+}
+
+// ----- Открытие и закрытие контекстов -----
+
+void Layout::pushExpression(Boundary boundary)
+{
+    stack.emplace_back(ExpressionContext{boundary});
+}
+
+void Layout::pushSequence(Boundary boundary, SequenceDomain domain, bool emitBlockMarkers, BodyLabel label)
+{
+    SequenceContext sequence{boundary};
+    sequence.domain = domain;
+    sequence.emitBlockMarkers = emitBlockMarkers;
+    sequence.parentColumn = boundary.column;
+    sequence.label = label;
+    stack.emplace_back(sequence);
+}
+
+void Layout::pushBody(Boundary boundary, BodyLabel label)
+{
+    pushSequence(boundary, SequenceDomain::Expressions, true, label);
+}
+
+void Layout::pushClauses(Boundary boundary)
+{
+    stack.emplace_back(MatchClausesContext{boundary});
+}
+
+void Layout::pushItem(Boundary boundary)
+{
+    switch (currentTokenKind()) {
+    case KW_LET: case KW_USE:
+        stack.emplace_back(BindingContext{boundary, currentTokenKind() == KW_LET ? BindingKind::Value : BindingKind::Resource});
+        break;
+    case KW_MEMBER: case KW_OVERRIDE: case KW_DEFAULT:
+        stack.emplace_back(BindingContext{boundary, BindingKind::Member}); break;
+    case KW_ABSTRACT:
+        stack.emplace_back(BindingContext{boundary, BindingKind::AbstractMember}); break;
+    case KW_NEW:
+        // После new имя типа начинает выражение, а параметры начинают объявление конструктора
+        if (pendingTokenCount() > 1 && input[1].kind == IDENTIFIER)
+            pushExpression(boundary);
+        else stack.emplace_back(BindingContext{boundary, BindingKind::Constructor});
+        break;
+    case KW_TYPE: stack.emplace_back(TypeContext{boundary}); break;
+    default: pushExpression(boundary); break;
+    }
+}
+
+void Layout::popContext()
+{
+    stack.pop_back();
+}
+
+// ----- Последовательности, выражения и связывания -----
+
+StepResult Layout::step(SequenceContext& context, Token& output)
+{
+    switch (context.phase) {
+    case SequencePhase::Start:
+        context.startsOnNewLine = atNewline();
+        context.phase = SequencePhase::NextItem;
+        if (context.emitBlockMarkers) { output = makeVirtualToken(OBLOCKBEGIN); return StepResult::Emit; }
+        return StepResult::Continue;
+    case SequencePhase::NextItem: {
+        const Token& token = tokenAfterOptionalNewline();
+        if (!token.kind || contains(context.boundary.stopTokens, token.kind) ||
+            (atNewline() && token.location.first_column < context.boundary.column)) {
+            if (context.emitBlockMarkers && context.separator == SequenceSeparator::None) fail("empty body");
+            context.phase = SequencePhase::Complete;
+            return StepResult::Continue;
+        }
+        if (context.emitBlockMarkers && context.separator == SequenceSeparator::None) {
+            const int column = context.startsOnNewLine ? token.location.first_column : context.parentColumn + 1;
+            if (context.startsOnNewLine && column <= context.parentColumn &&
+                !(token.kind == KW_MATCH && column == context.parentColumn)) fail("body must be indented");
+            context.boundary.column = column;
+        } else if (context.emitBlockMarkers && !context.startsOnNewLine && atNewline() &&
+                   token.location.first_column <= context.parentColumn) {
+            context.phase = SequencePhase::Complete;
+            return StepResult::Continue;
+        }
+        skipNewline();
+        // Явная точка с запятой на новой строке заменяет виртуальный разделитель
+        if (context.domain == SequenceDomain::Expressions &&
+            context.separator == SequenceSeparator::Expression && currentTokenKind() == SEMICOLON) {
+            context.phase = SequencePhase::AfterItem;
+            return StepResult::Continue;
+        }
+        context.phase = SequencePhase::ReadingItem;
+        if (context.separator != SequenceSeparator::None) {
+            output = makeVirtualToken(context.domain == SequenceDomain::Expressions && context.separator == SequenceSeparator::Binding
+                ? ODECLEND : OBLOCKSEP);
+            return StepResult::Emit;
+        }
+        return StepResult::Continue;
+    }
+    case SequencePhase::ReadingItem: {
+        context.separator = currentTokenKind() == KW_LET || currentTokenKind() == KW_USE
+            ? SequenceSeparator::Binding : SequenceSeparator::Expression;
+        if (context.separator == SequenceSeparator::Binding)
+            context.bindingColumn = currentTokenLocation().first_column;
+        Boundary boundary = context.boundary;
+        if (context.domain == SequenceDomain::Expressions) boundary.stopTokens.push_back(SEMICOLON);
+        if (context.emitBlockMarkers && !context.startsOnNewLine) boundary.column = context.parentColumn;
+        context.phase = SequencePhase::AfterItem;
+        pushItem(boundary);
+        return StepResult::Continue;
+    }
+    case SequencePhase::AfterItem:
+        if (context.domain != SequenceDomain::ClassMembers && context.separator == SequenceSeparator::Binding &&
+            skipNewlineForContinuation(KW_IN, context.bindingColumn)) {
+            context.phase = SequencePhase::ExplicitInBody;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        if (context.domain == SequenceDomain::Expressions && currentTokenKind() == SEMICOLON &&
+            !contains(context.boundary.stopTokens, SEMICOLON)) {
+            context.separator = SequenceSeparator::None; context.phase = SequencePhase::NextItem;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        context.phase = atNewline() ? SequencePhase::NextItem : SequencePhase::Complete;
+        return StepResult::Continue;
+    case SequencePhase::ExplicitInBody:
+        // В теле локальное выражение замыкает последовательность; в программе
+        // после него может идти следующее объявление.
+        context.phase = context.domain == SequenceDomain::Program ? SequencePhase::AfterItem : SequencePhase::Complete;
+        context.separator = SequenceSeparator::Expression;
+        pushBody(context.boundary);
+        return StepResult::Continue;
+    case SequencePhase::Complete: {
+        const bool emitBlockMarkers = context.emitBlockMarkers;
+        if (emitBlockMarkers) output = makeVirtualToken(OBLOCKEND);
+        popContext();
+        return emitBlockMarkers ? StepResult::Emit : StepResult::Continue;
+    }
+    }
+    throw std::runtime_error("invalid sequence state");
+}
+
+StepResult Layout::step(ExpressionContext& context, Token& output)
+{
+    if (context.phase == ExpressionPhase::AwaitingChild) { popContext(); return StepResult::Continue; }
+    if (context.phase == ExpressionPhase::AssignmentRight) {
+        context.phase = ExpressionPhase::Reading;
+        const int next = currentTokenKind();
+        if (atNewline() || next == KW_IF || next == KW_MATCH || next == KW_FUN ||
+            next == KW_FUNCTION || next == KW_TRY || next == KW_DO || next == KW_WHILE ||
+            next == KW_FOR || next == KW_LET || next == KW_USE) {
+            context.phase = ExpressionPhase::AwaitingChild;
+            pushBody(context.boundary);
+        }
+        return StepResult::Continue;
+    }
+    if (atStop(context.boundary) || endsAtNewline(context.boundary)) { popContext(); return StepResult::Continue; }
+    if (atNewline()) { skipNewline(); return StepResult::Continue; }
+    if (currentTokenKind() == RPAREN || currentTokenKind() == RBRACKET || currentTokenKind() == ARRAY_END)
+        fail("mismatched closing delimiter");
+    const Boundary boundary = context.boundary;
+    // В f -1 и f +1 пробел отделяет аргумент от функции, но не знак от операнда
+    const int kind = currentTokenKind();
+    const YYLTYPE& loc = currentTokenLocation();
+    if (boundary.allowAdjacentCall && (kind == OP_MINUS || kind == OP_PLUS) &&
+        !input.front().isVirtual && pendingTokenCount() > 1 &&
+        endsApplicationTerm(previousKind) && previousLocation.last_line == loc.first_line &&
+        previousLocation.last_column < loc.first_column && startsSignedArgument(input[1].kind) &&
+        loc.last_line == input[1].location.first_line && loc.last_column == input[1].location.first_column) {
+        output = takeCurrentToken();
+        output.kind = kind == OP_MINUS ? ARG_MINUS : ARG_PLUS;
+        return StepResult::Emit;
+    }
+    switch (currentTokenKind()) {
+    case KW_IF:
+        context.phase = ExpressionPhase::AwaitingChild;
+        stack.emplace_back(IfContext{boundary, currentTokenLocation().first_column}); break;
+    case KW_FUN:
+        context.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(FunContext{boundary}); break;
+    case KW_FUNCTION:
+        context.phase = ExpressionPhase::AwaitingChild;
+        stack.emplace_back(MatchContext{boundary, MatchPhase::Clauses, true}); break;
+    case KW_MATCH:
+        context.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(MatchContext{boundary}); break;
+    case KW_FOR: case KW_WHILE:
+        context.phase = ExpressionPhase::AwaitingChild;
+        stack.emplace_back(LoopContext{boundary, currentTokenKind() == KW_FOR}); break;
+    case KW_DO:
+        context.phase = ExpressionPhase::AwaitingChild; pushBody(boundary); break;
+    case KW_TRY:
+        context.phase = ExpressionPhase::AwaitingChild; stack.emplace_back(TryContext{boundary}); break;
+    case OP_ASSIGN: context.phase = ExpressionPhase::AssignmentRight; break;
+    case LPAREN: case LBRACKET: case ARRAY_START: {
+        const int open = currentTokenKind();
+        int end = RPAREN;
+        DelimiterContent content = boundary.allowAdjacentCall ? DelimiterContent::Expressions : DelimiterContent::Header;
+        if (open == LBRACKET) end = RBRACKET;
+        if (open == ARRAY_START) {
+            end = ARRAY_END;
+            content = DelimiterContent::Collection;
+        }
+        const bool app = boundary.allowAdjacentCall && open == LPAREN && adjacentCall();
+        stack.emplace_back(DelimiterContext{boundary, open, end, content});
+        if (app) { output = makeVirtualToken(HIGH_PRECEDENCE_APP); return StepResult::Emit; }
+        return StepResult::Continue;
+    }
+    default: break;
+    }
+    output = takeCurrentToken();
+    return StepResult::Emit;
+}
+
+StepResult Layout::step(BindingContext& context, Token& output)
+{
+    switch (context.phase) {
+    case BindingPhase::Header: {
+        // Сначала выдаём ключевое слово, затем читаем заголовок до =
+        output = takeCurrentToken();
+        context.phase = BindingPhase::Equals;
+        Boundary boundary = stopping(context.boundary, {OP_EQUAL_OR_EQUALS_SIGN});
+        boundary.allowAdjacentCall = false;
+        pushExpression(boundary);
+        return StepResult::Emit;
+    }
+    case BindingPhase::Equals:
+        if (currentTokenKind() != OP_EQUAL_OR_EQUALS_SIGN) { popContext(); return StepResult::Continue; }
+        context.phase = BindingPhase::Body;
+        output = takeCurrentToken();
+        return StepResult::Emit;
+    case BindingPhase::Body: case BindingPhase::AndBody: {
+        Boundary boundary = stopping(context.boundary, {KW_AND, KW_IN});
+        if (context.kind == BindingKind::Constructor) boundary.stopTokens.push_back(KW_THEN);
+        context.phase = BindingPhase::AfterBody;
+        pushBody(boundary);
+        return StepResult::Continue;
+    }
+    case BindingPhase::AfterBody:
+        if (context.kind == BindingKind::Value && skipNewlineForContinuation(KW_AND, context.boundary.column)) {
+            context.phase = BindingPhase::AndHeader;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        if (context.kind == BindingKind::Constructor && skipNewlineForContinuation(KW_THEN, context.boundary.column)) {
+            context.phase = BindingPhase::ConstructorThenBody;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        popContext();
+        return StepResult::Continue;
+    case BindingPhase::AndHeader: {
+        context.phase = BindingPhase::AndEquals;
+        Boundary boundary = stopping(context.boundary, {OP_EQUAL_OR_EQUALS_SIGN});
+        boundary.allowAdjacentCall = false;
+        pushExpression(boundary);
+        return StepResult::Continue;
+    }
+    case BindingPhase::AndEquals:
+        context.phase = BindingPhase::AndBody;
+        output = takeExpectedToken(OP_EQUAL_OR_EQUALS_SIGN);
+        return StepResult::Emit;
+    case BindingPhase::ConstructorThenBody:
+        context.phase = BindingPhase::Complete;
+        pushBody(context.boundary);
+        return StepResult::Continue;
+    case BindingPhase::Complete:
+        popContext();
+        return StepResult::Continue;
+    }
+    throw std::runtime_error("invalid binding state");
+}
+
+// ----- Ветвления, функции, циклы и обработка исключений -----
+
+StepResult Layout::step(IfContext& context, Token& output)
+{
+    switch (context.phase) {
+    case IfPhase::Condition:
+        context.phase = IfPhase::Then;
+        pushExpression(stopping(context.boundary, {KW_THEN}));
+        return StepResult::Continue;
+    case IfPhase::Then: {
+        const Token& token = tokenAfterOptionalNewline();
+        if (token.kind == KW_THEN && token.location.first_column >= context.keywordColumn) skipNewline();
+        context.phase = IfPhase::ThenBody;
+        output = takeExpectedToken(KW_THEN);
+        return StepResult::Emit;
+    }
+    case IfPhase::ThenBody:
+        // Тело then заканчивается перед else, elif или на границе внешнего блока
+        context.phase = IfPhase::ElseOrEnd;
+        pushBody(stopping(context.boundary, {KW_ELSE, KW_ELIF}), BodyLabel::Then);
+        return StepResult::Continue;
+    case IfPhase::ElseOrEnd: {
+        const Token& token = tokenAfterOptionalNewline();
+        if ((token.kind == KW_ELSE || token.kind == KW_ELIF) &&
+            (!atNewline() || token.location.first_column >= context.keywordColumn)) skipNewline();
+        if (currentTokenKind() == KW_ELSE) {
+            context.phase = IfPhase::ElseBody;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        if (currentTokenKind() == KW_ELIF) {
+            // Цепочка сохраняет колонку исходного if, даже если elif расположен правее.
+            context.phase = IfPhase::Condition;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        popContext();
+        return StepResult::Continue;
+    }
+    case IfPhase::ElseBody:
+        context.phase = IfPhase::Complete;
+        pushBody(context.boundary, BodyLabel::Else);
+        return StepResult::Continue;
+    case IfPhase::Complete:
+        popContext();
+        return StepResult::Continue;
+    }
+    throw std::runtime_error("invalid if state");
+}
+
+StepResult Layout::step(FunContext& context, Token& output)
+{
+    switch (context.phase) {
+    case FunPhase::Parameters: {
+        context.phase = FunPhase::Arrow;
+        Boundary boundary = stopping(context.boundary, {ARROW});
+        boundary.allowAdjacentCall = false;
+        pushExpression(boundary);
+        return StepResult::Continue;
+    }
+    case FunPhase::Arrow:
+        context.phase = FunPhase::Body;
+        output = takeExpectedToken(ARROW);
+        return StepResult::Emit;
+    case FunPhase::Body:
+        context.phase = FunPhase::Complete;
+        pushBody(context.boundary);
+        return StepResult::Continue;
+    case FunPhase::Complete:
+        popContext();
+        return StepResult::Continue;
+    }
+    throw std::runtime_error("invalid fun state");
+}
+
+StepResult Layout::step(MatchContext& context, Token& output)
+{
+    switch (context.phase) {
+    case MatchPhase::Scrutinee:
+        context.phase = MatchPhase::With;
+        pushExpression(stopping(context.boundary, {KW_WITH}));
+        return StepResult::Continue;
+    case MatchPhase::With: {
+        const Token& token = tokenAfterOptionalNewline();
+        if (token.kind == KW_WITH && token.location.first_column >= context.boundary.column) skipNewline();
+        context.phase = MatchPhase::Clauses;
+        output = takeExpectedToken(KW_WITH);
+        return StepResult::Emit;
+    }
+    case MatchPhase::Clauses:
+        context.phase = MatchPhase::Complete;
+        pushClauses(context.boundary);
+        return StepResult::Continue;
+    case MatchPhase::Complete:
+        popContext();
+        return StepResult::Continue;
+    }
+    throw std::runtime_error("invalid match state");
+}
+
+StepResult Layout::step(MatchClausesContext& context, Token& output)
+{
+    switch (context.phase) {
+    case ClausePhase::Start:
+        skipNewline();
+        context.barColumn = currentTokenLocation().first_column;
+        context.phase = ClausePhase::Bar;
+        return StepResult::Continue;
+    case ClausePhase::Bar:
+        if (currentTokenKind() != BAR) {
+            if (!context.hasClause && !atStop(context.boundary)) {
+                context.hasClause = true;
+                context.phase = ClausePhase::Pattern;
+                output = makeVirtualToken(BAR);
+                return StepResult::Emit;
+            }
+            context.phase = ClausePhase::Complete;
+            return StepResult::Continue;
+        }
+        context.hasClause = true;
+        context.phase = ClausePhase::Pattern;
+        output = takeCurrentToken();
+        return StepResult::Emit;
+    case ClausePhase::Pattern:
+        context.phase = ClausePhase::GuardOrArrow;
+        pushExpression({context.barColumn, {KW_WHEN, ARROW}, false});
+        return StepResult::Continue;
+    case ClausePhase::GuardOrArrow:
+        if (currentTokenKind() == KW_WHEN) {
+            context.phase = ClausePhase::Guard;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        context.phase = ClausePhase::Arrow;
+        return StepResult::Continue;
+    case ClausePhase::Guard:
+        context.phase = ClausePhase::Arrow;
+        pushExpression({context.barColumn, {ARROW}});
+        return StepResult::Continue;
+    case ClausePhase::Arrow:
+        context.phase = ClausePhase::Body;
+        output = takeExpectedToken(ARROW);
+        return StepResult::Emit;
+    case ClausePhase::Body: {
+        context.phase = ClausePhase::Next;
+        Boundary boundary = stopping(context.boundary, {BAR});
+        boundary.column = context.barColumn;
+        pushBody(boundary);
+        return StepResult::Continue;
+    }
+    case ClausePhase::Next: {
+        const Token& token = tokenAfterOptionalNewline();
+        if (token.kind == BAR && (!atNewline() || token.location.first_column == context.barColumn)) {
+            skipNewline();
+            context.phase = ClausePhase::Bar;
+        } else context.phase = ClausePhase::Complete;
+        return StepResult::Continue;
+    }
+    case ClausePhase::Complete:
+        output = makeVirtualToken(OBLOCKEND);
+        popContext();
+        return StepResult::Emit;
+    }
+    throw std::runtime_error("invalid clause state");
+}
+
+StepResult Layout::step(LoopContext& context, Token& output)
+{
+    switch (context.phase) {
+    case LoopPhase::Header:
+        context.phase = LoopPhase::Do;
+        pushExpression({context.boundary.column, {KW_DO}});
+        return StepResult::Continue;
+    case LoopPhase::Do: {
+        const Token& token = tokenAfterOptionalNewline();
+        if (token.kind == KW_DO && token.location.first_column >= context.boundary.column) skipNewline();
+        context.phase = LoopPhase::Body;
+        output = takeExpectedToken(KW_DO);
+        return StepResult::Emit;
+    }
+    case LoopPhase::Body:
+        context.phase = LoopPhase::Done;
+        pushBody(context.boundary, BodyLabel::Loop);
+        return StepResult::Continue;
+    case LoopPhase::Done:
+        output = makeVirtualToken(ODONE);
+        popContext();
+        return StepResult::Emit;
+    }
+    throw std::runtime_error("invalid loop state");
+}
+
+StepResult Layout::step(TryContext& context, Token& output)
+{
+    switch (context.phase) {
+    case TryPhase::Body:
+        context.phase = TryPhase::HandlerKeyword;
+        pushBody(stopping(context.boundary, {KW_WITH, KW_FINALLY}));
+        return StepResult::Continue;
+    case TryPhase::HandlerKeyword:
+        skipNewline();
+        if (currentTokenKind() == KW_WITH) { context.phase = TryPhase::Clauses; output = takeCurrentToken(); }
+        else { context.phase = TryPhase::FinallyBody; output = takeExpectedToken(KW_FINALLY); }
+        return StepResult::Emit;
+    case TryPhase::Clauses:
+        context.phase = TryPhase::Done;
+        pushClauses(context.boundary);
+        return StepResult::Continue;
+    case TryPhase::FinallyBody:
+        context.phase = TryPhase::Done;
+        pushBody(context.boundary);
+        return StepResult::Continue;
+    case TryPhase::Done:
+        output = makeVirtualToken(ODONE);
+        popContext();
+        return StepResult::Emit;
+    }
+    throw std::runtime_error("invalid try state");
+}
+
+// ----- Скобки и определения типов -----
+
+StepResult Layout::step(DelimiterContext& context, Token& output)
+{
+    switch (context.phase) {
+    case DelimiterPhase::Open:
+        context.phase = DelimiterPhase::Body;
+        output = takeExpectedToken(context.opening);
+        return StepResult::Emit;
+    case DelimiterPhase::Body:
+        skipNewline();
+        context.elementColumn = currentTokenLocation().first_column;
+        if (context.content == DelimiterContent::Collection) {
+            context.phase = DelimiterPhase::Element;
+            return StepResult::Continue;
+        }
+        context.phase = DelimiterPhase::Close;
+        if (currentTokenKind() == context.closing) return StepResult::Continue;
+        // В заголовке закрывающий знак важнее отступа
+        if (context.content == DelimiterContent::Header)
+            pushExpression({-1, {context.closing}, context.boundary.allowAdjacentCall});
+        else
+            pushSequence({context.elementColumn, {context.closing}}, SequenceDomain::Expressions);
+        return StepResult::Continue;
+    case DelimiterPhase::Element:
+        if (!currentTokenKind() || currentTokenKind() == context.closing) {
+            context.phase = DelimiterPhase::Close;
+            return StepResult::Continue;
+        }
+        context.phase = DelimiterPhase::AfterElement;
+        pushExpression({context.elementColumn, {SEMICOLON, context.closing}, context.boundary.allowAdjacentCall});
+        return StepResult::Continue;
+    case DelimiterPhase::AfterElement: {
+        const bool onNewLine = atNewline();
+        skipNewline();
+        if (currentTokenKind() == SEMICOLON) {
+            context.phase = DelimiterPhase::NextElement;
+            output = takeCurrentToken();
+            return StepResult::Emit;
+        }
+        if (onNewLine) {
+            context.phase = DelimiterPhase::NextElement;
+            if (currentTokenKind() != context.closing) { output = makeVirtualToken(OBLOCKSEP); return StepResult::Emit; }
+            return StepResult::Continue;
+        }
+        context.phase = DelimiterPhase::Close;
+        return StepResult::Continue;
+    }
+    case DelimiterPhase::NextElement:
+        skipNewline();
+        context.phase = DelimiterPhase::Element;
+        return StepResult::Continue;
+    case DelimiterPhase::Close:
+        skipNewline();
+        output = takeExpectedToken(context.closing);
+        popContext();
+        return StepResult::Emit;
+    }
+    throw std::runtime_error("invalid paren state");
+}
+
+StepResult Layout::step(TypeContext& context, Token& output)
+{
+    switch (context.phase) {
+    case TypePhase::Header: {
+        output = takeCurrentToken();
+        context.phase = TypePhase::Equals;
+        Boundary boundary = stopping(context.boundary, {OP_EQUAL_OR_EQUALS_SIGN});
+        boundary.allowAdjacentCall = false;
+        pushExpression(boundary);
+        return StepResult::Emit;
+    }
+    case TypePhase::Equals:
+        if (currentTokenKind() != OP_EQUAL_OR_EQUALS_SIGN) { popContext(); return StepResult::Continue; }
+        context.phase = TypePhase::ChooseBody;
+        output = takeCurrentToken();
+        return StepResult::Emit;
+    case TypePhase::ChooseBody:
+        context.bodyOnNewLine = atNewline();
+        skipNewline();
+        context.phase = TypePhase::Body;
+        return StepResult::Continue;
+    case TypePhase::Body: {
+        const int column = currentTokenLocation().first_column;
+        if (context.bodyOnNewLine && column <= context.boundary.column && currentTokenKind() != BAR) fail("type body must be indented");
+        const bool members = currentTokenKind() == KW_LET || currentTokenKind() == KW_MEMBER || currentTokenKind() == KW_DO ||
+            currentTokenKind() == KW_INHERIT || currentTokenKind() == KW_OVERRIDE || currentTokenKind() == KW_DEFAULT || currentTokenKind() == KW_ABSTRACT ||
+            currentTokenKind() == KW_NEW;
+        if (members) {
+            context.phase = TypePhase::End;
+            Boundary boundary = context.boundary;
+            boundary.column = column;
+            // Границы списка членов выдаёт тип, а список сохраняет выбранный отступ
+            pushSequence(boundary, SequenceDomain::ClassMembers);
+            output = makeVirtualToken(OBLOCKBEGIN);
+            return StepResult::Emit;
+        }
+        context.phase = TypePhase::Complete;
+        Boundary boundary = context.boundary;
+        boundary.allowAdjacentCall = false;
+        pushExpression(boundary);
+        return StepResult::Continue;
+    }
+    case TypePhase::End:
+        output = makeVirtualToken(OBLOCKEND);
+        popContext();
+        return StepResult::Emit;
+    case TypePhase::Complete:
+        popContext();
+        return StepResult::Continue;
+    }
+    throw std::runtime_error("invalid type state");
+}
+
+// ----- Диспетчер контекстов -----
+
+StepResult Layout::stepTop(Token& output)
+{
+    // Обработчик может изменить стек, поэтому после вызова не обращаемся к context
+    Context& context = stack.back();
+    switch (context.kind()) {
+    case ContextKind::Sequence: return step(context.sequence, output);
+    case ContextKind::Expression: return step(context.expression, output);
+    case ContextKind::Binding: return step(context.binding, output);
+    case ContextKind::If: return step(context.conditional, output);
+    case ContextKind::Fun: return step(context.functionBody, output);
+    case ContextKind::Match: return step(context.matching, output);
+    case ContextKind::MatchClauses: return step(context.clauses, output);
+    case ContextKind::Loop: return step(context.loop, output);
+    case ContextKind::Try: return step(context.exceptionHandling, output);
+    case ContextKind::Delimiter: return step(context.delimiter, output);
+    case ContextKind::Type: return step(context.type, output);
+    default: throw std::runtime_error("invalid context kind");
+    }
+}

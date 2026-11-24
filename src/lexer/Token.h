@@ -2,6 +2,7 @@
 
 #include "../parser/grammar.tab.h"
 #include <iosfwd>
+#include <string>
 
 // Токен с семантическим значением и диапазоном исходного текста
 struct Token {
@@ -11,7 +12,7 @@ struct Token {
     bool isVirtual = false;
 
     Token() = default;
-    // value передаётся только через явный adopt/release на границе C API Bison.
+    // value передаётся только через явный adopt/release на границе C API Bison
     Token(int code, YYSTYPE value, YYLTYPE loc, bool hidden = false)
         : kind(code), semanticValue(value), location(loc), isVirtual(hidden) {}
     Token(const Token&) = delete;
@@ -30,6 +31,7 @@ Token takeToken(Token& source);
 
 // Возвращает имя терминального символа
 const char* tokenName(int kind);
+std::string reservedWordMessage(const std::string& word);
 
 // Печатает вид и значение токена
 void printToken(const Token& token, std::ostream& out);

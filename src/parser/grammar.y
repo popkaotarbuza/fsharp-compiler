@@ -5,154 +5,161 @@
 
 %code requires {
     #include <string>
+    #include <vector>
     #include "nodes.hpp"
-    #include "../lexer/Literals.h"
 }
 
 %code provides {
-    extern parse_context context;
-    extern Program* program;
+    extern Program* programRoot;
     extern bool hasSyntaxErrors;
-    void yyerror(const char* message);
+    extern std::vector<Error> errors;
+
+    void resetParser();
+    Program* takeProgram();
 }
 
 %code {
-    #include "grammar_handler.hpp"
-    #include <cstdio>
-    #include <exception>
     #include "../lexer/lexer.hpp"
 
-    extern FILE* yyin;
-    int yylex();
     void yyerror(const char* message);
-
-    // Драйвер очищает состояние непосредственно перед каждым вызовом yyparse().
-    parse_context context;
-    Program* program = nullptr;
-    bool hasSyntaxErrors = false;
-
-    static bool validate_binding_group(const binding_list& bindings, unsigned flags, const YYLTYPE& opening) {
-        if (bindings.size() <= 1 || (flags & Recursive)) return true;
-        const std::string message = "Bindings joined by 'and' require 'let rec' at line " +
-            std::to_string(opening.first_line) + ", column " + std::to_string(opening.first_column);
-        yyerror(message.c_str());
-        return false;
-    }
-
+    void reportSyntaxError(const char* message, const YYLTYPE& location);
+    bool validateBindingGroup(const BindingList& bindings, unsigned flags, const YYLTYPE& opening);
+    bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
+    bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
+    bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
+    bool validateIntegerLiterals();
+    std::string takeText(std::string* text);
+    IntLiteral takeInteger(IntLiteral* integer, const YYLTYPE& location);
+    FloatLiteral takeFloat(FloatLiteral* floating);
+    void deleteSequence(SequenceList* sequence);
 }
 
 %union {
-    std::string* Id;
+    std::string* id;
     std::string* text;
+    char character;
 
     IntLiteral* integer;
     FloatLiteral* floating;
-    DecimalLiteral* decimal;
 
-    Program* program;
-    Expression* expr;
-    Pattern* pattern;
-    TypeNode* type;
-    Declaration* declaration;
-    Binding* binding;
-    Parameter* parameter;
-    BindingGroup* binding_group;
-    Member* member;
-    TypeDeclaration* type_declaration;
-    MatchCase* match_case;
+    Expression* exprValue;
+    Pattern* patternValue;
+    TypeNode* typeValue;
+    Declaration* declarationValue;
+    Binding* bindingValue;
+    Parameter* parameterValue;
+    BindingGroup* bindingGroupValue;
+    Member* memberValue;
+    TypeDeclaration* typeDeclarationValue;
+    MatchCase* matchCaseValue;
 
-    declaration_list* declarations;
-    binding_list* bindings;
-    parameter_list* parameters;
-    expression_list* expressions;
-    type_list* types;
-    pattern_list* patterns;
-    member_list* members;
-    match_case_list* cases;
-    sequence_list* sequence;
-    std::vector<std::string>* names;
+    DeclarationList* declarationsValue;
+    BindingList* bindingsValue;
+    ParameterList* parametersValue;
+    ExpressionList* expressionsValue;
+    MemberList* membersValue;
+    MatchCaseList* casesValue;
+    SequenceList* sequenceValue;
+    SequenceItem sequenceItemValue;
 
-    struct member_body member_body;
     unsigned flags;
 }
 
-%token KW_ABSTRACT KW_AND KW_AS KW_ASSERT KW_BASE KW_BEGIN KW_CLASS
-%token KW_DEFAULT KW_DELEGATE KW_DO KW_DONE KW_DOWNCAST KW_DOWNTO
-%token KW_ELIF KW_ELSE KW_END KW_EXCEPTION KW_EXTERN KW_FINALLY KW_FIXED
-%token KW_FOR KW_FUN KW_FUNCTION KW_GLOBAL KW_IF KW_IN KW_INHERIT
-%token KW_INLINE KW_INTERFACE KW_INTERNAL KW_LAZY KW_LET KW_MATCH KW_MEMBER
-%token KW_MODULE KW_MUTABLE KW_NAMESPACE KW_NEW KW_NULL KW_OF KW_OPEN KW_OR
-%token KW_OVERRIDE KW_PRIVATE KW_PUBLIC KW_REC KW_RETURN KW_RETURN_BANG
-%token KW_SELECT KW_STATIC KW_STRUCT KW_THEN KW_TO KW_TRY KW_TYPE
-%token KW_UPCAST KW_USE KW_USE_BANG KW_VAL KW_VOID KW_WHEN KW_WHILE KW_WITH
-%token KW_YIELD KW_YIELD_BANG BOOL_TRUE BOOL_FALSE WILDCARD
+%token KW_ABSTRACT KW_AND KW_BASE KW_DEFAULT KW_DO KW_DOWNTO KW_ELIF KW_ELSE
+%token KW_EXCEPTION KW_FINALLY KW_FOR KW_FUN KW_FUNCTION KW_IF KW_IN KW_INHERIT
+%token KW_LET KW_MATCH KW_MEMBER KW_MUTABLE KW_NEW KW_OVERRIDE KW_PRIVATE
+%token KW_PUBLIC KW_REC KW_THEN KW_TO KW_TRY KW_TYPE KW_USE KW_WHEN KW_WHILE KW_WITH
+%token BOOL_TRUE BOOL_FALSE 
+%token NEWLINE
+%token WILDCARD "_"
 
 %token <integer> INT_LITERAL
-%token <floating> FLOAT32_LITERAL
 %token <floating> FLOAT64_LITERAL
-%token <decimal> DECIMAL_LITERAL
-%token <Id> IDENTIFIER
-%token <text> STRING_LITERAL BYTE_STRING_LITERAL CHAR_LITERAL INTERP_TEXT
+%token <id> IDENTIFIER
+%token <text> STRING_LITERAL
+%token <character> CHAR_LITERAL
+%token <text> RESERVED_WORD
 
-%token OP_PLUS OP_MINUS OP_MUL OP_DIV OP_MOD OP_EQUAL_OR_EQUALS_SIGN
-%token OP_NOT_EQUAL OP_LT OP_LE OP_GT OP_GE OP_ASSIGN OP_BOOL_AND OP_BOOL_OR OP_CONS
-%token ARROW DOT RANGE COLON LPAREN RPAREN LBRACKET RBRACKET ARRAY_START ARRAY_END
-%token LBRACE RBRACE COMMA SEMICOLON BAR NEWLINE
-%token INTERP_START INTERP_EXPR_START INTERP_EXPR_END INTERP_END
+%token OP_PLUS "+" 
+%token OP_MINUS "-" 
+%token OP_MUL "*" 
+%token OP_DIV "/" 
+%token OP_MOD "%"
+%token OP_EQUAL_OR_EQUALS_SIGN "=" 
+%token OP_NOT_EQUAL "<>"
+%token OP_LT "<" 
+%token OP_LE "<=" 
+%token OP_GT ">" 
+%token OP_GE ">="
+%token OP_ASSIGN "<-" 
+%token OP_BOOL_AND "&&" 
+%token OP_BOOL_OR "||"
+%token ARG_PLUS ARG_MINUS
+%token ARROW "->" 
+%token DOT "." 
+%token RANGE ".." 
+%token COLON ":"
+%token LPAREN "(" 
+%token RPAREN ")" 
+%token LBRACKET "[" 
+%token RBRACKET "]" 
+%token ARRAY_START "[|" 
+%token ARRAY_END "|]"
+%token COMMA "," 
+%token SEMICOLON ";" 
+%token BAR "|" 
 
-/* Эти токены создаёт фильтр блоков, а не регулярные выражения Flex */
-%token OBLOCKBEGIN "$begin" OBLOCKEND "$end" OBLOCKSEP "$sep"
-%token ODECLEND "$in" ODONE "$done"
-%token HIGH_PRECEDENCE_APP "$app" HIGH_PRECEDENCE_TYAPP "$tyapp"
-%token <Id> TYPE_PARAMETER
+/* Синтаксические контексты F# */
+%token OBLOCKBEGIN "$begin" 
+%token OBLOCKEND "$end"
+%token OBLOCKSEP "$sep"
+%token ODECLEND "$in"
+%token ODONE "$done"
+%token HIGH_PRECEDENCE_APP "$app"
 
-// Ключевые слова выражений охватывают весь операнд, в отличие от знаков и приведений типов
-%precedence KEYWORD_EXPR
 %right OP_ASSIGN
 %left COMMA
 %left OP_BOOL_OR
 %left OP_BOOL_AND
 %left OP_EQUAL_OR_EQUALS_SIGN OP_NOT_EQUAL OP_LT OP_LE OP_GT OP_GE
-%right OP_CONS
-%left RANGE
 %left OP_PLUS OP_MINUS
 %left OP_MUL OP_DIV OP_MOD
 %precedence UNARY
 
-%type <program> program
-%type <declarations> declarations
-%type <declarations> declaration_items
-%type <declaration> declaration resource_binding extern_declaration
-%type <binding_group> binding_group
-%type <bindings> bindings
-%type <binding> binding
-%type <parameters> parameters_opt parameters constructor_opt constructor_parameters constructor_fields extern_parameters_opt extern_parameters
-%type <parameter> parameter parameter_fields parameter_field constructor_field extern_parameter
-%type <type> result_type_opt type_definition union_payload union_field type_expr tuple_type postfix_type atomic_type extern_type
-%type <types> type_arguments_opt type_arguments
-%type <type_declaration> type_declaration
-%type <members> record_fields union_cases class_members_opt class_members accessor_list
-%type <member> record_field union_case class_member member_definition accessor
-%type <member_body> member_body
-%type <expr> body sequence_expr body_item conditional_expr else_opt lambda_expr
-%type <expr> match_expr function_expr guard_opt while_expr for_expr try_expr expr application_expr postfix_expr atom_expr call_argument
-%type <expr> elements_args_opt literal numeric_literal interpolation interpolation_part constructor_body reserved_keyword
-%type <sequence> sequence_prefix
-%type <expressions> elements_opt elements interpolation_parts
-%type <cases> match_cases
-%type <match_case> match_case
-%type <pattern> pattern cons_pattern pattern_application atomic_pattern
-%type <patterns> patterns_opt patterns
-%type <names> signature_accessors_opt signature_accessors
-%type <text> qualified_name member_name self_opt accessor_name
-%type <flags> rec_opt binding_modifiers access_opt member_modifier direction resource_keyword
+%type <declarationsValue> declarations
+%type <declarationsValue> declaration_items
+%type <declarationValue> declaration resource_binding local_declaration
+%type <bindingGroupValue> binding_group
+%type <bindingsValue> bindings
+%type <bindingValue> binding
+%type <parametersValue> parameters_opt parameters constructor_parameters constructor_fields
+%type <parameterValue> parameter parameter_fields parameter_field constructor_field
+%type <typeValue> result_type_opt type_expr tuple_type postfix_type atomic_type
+%type <typeDeclarationValue> type_declaration
+%type <membersValue> enum_cases class_members
+%type <memberValue> enum_case class_member member_definition inheritance
+%type <exprValue> body sequence_expr sequence_end body_item else_opt guard_opt
+%type <exprValue> expr application_expr postfix_expr atom_expr call_argument for_source
+%type <exprValue> literal numeric_literal constructor_body local_binding_expr signed_argument
+%type <sequenceValue> sequence_prefix
+%type <sequenceItemValue> sequence_item
+%type <expressionsValue> elements_opt elements
+%type <casesValue> match_cases
+%type <matchCaseValue> match_case
+%type <patternValue> pattern atomic_pattern for_pattern
+%type <text> qualified_name member_name
+%type <flags> rec_opt binding_modifiers access_opt member_modifier direction
 
 %destructor { delete $$; } <text>
-%destructor { delete $$; } <Id>
-%destructor { delete $$; } <integer> <floating> <decimal>
+%destructor { delete $$; } <id>
+%destructor { delete $$; } <integer> <floating>
+%destructor { delete $$; } <exprValue> <patternValue> <typeValue> <declarationValue> <bindingValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue> <matchCaseValue>
+%destructor { deleteNodeList($$); } <declarationsValue> <bindingsValue> <parametersValue> <expressionsValue> <membersValue> <casesValue>
+%destructor { deleteSequence($$); } <sequenceValue>
+%destructor { delete $$.expr; delete $$.localDeclaration; } <sequenceItemValue>
 
 %start program
-%initial-action { set_lexer_error_handler(yyerror); }
+%initial-action { resetParser(); }
 
 %%
 
@@ -160,10 +167,15 @@
 
 program:
     declarations {
-        $$ = Program::Create(context, *$1);
-        context.result.root = hasSyntaxErrors ? nullptr : $$;
-        context.result.success = !hasSyntaxErrors;
-        program = context.result.root;
+        if (lexerIsFailed()) {
+            deleteNodeList($1);
+            YYABORT;
+        }
+        if (hasSyntaxErrors || !validateIntegerLiterals()) {
+            deleteNodeList($1);
+        } else {
+            programRoot = Program::create($1);
+        }
     }
 ;
 
@@ -171,20 +183,20 @@ program:
 
 declarations:
     %empty {
-        $$ = create_semantic_list<declaration_list>(context);
+        $$ = new DeclarationList();
     }
-    | declaration_items { $$ = $1; }
+    | declaration_items
 ;
 
 declaration_items:
     declaration {
-        $$ = create_semantic_list<declaration_list>(context, {$1});
+        $$ = new DeclarationList({$1});
     }
-    | declaration_items OBLOCKSEP declaration {
+    | declaration_items "$sep" declaration {
         $1->push_back($3);
         $$ = $1;
     }
-    | declaration_items OBLOCKSEP error OBLOCKSEP declaration {
+    | declaration_items "$sep" error "$sep" declaration {
         $1->push_back($5);
         $$ = $1;
         yyerrok;
@@ -195,47 +207,24 @@ declaration:
     binding_group {
         $$ = $1;
     }
-    | resource_binding {
-        $$ = $1;
-    }
-    | KW_OPEN qualified_name {
-        $$ = Declaration::Open(context, take_text($2));
-    }
-    | KW_MODULE access_opt qualified_name {
-        $$ = Declaration::Module(context, take_text($3), nullptr, $2);
-    }
-    | KW_MODULE access_opt qualified_name OP_EQUAL_OR_EQUALS_SIGN OBLOCKBEGIN declarations OBLOCKEND {
-        $$ = Declaration::Module(context, take_text($3), $6, $2);
-    }
-    | KW_NAMESPACE qualified_name {
-        $$ = Declaration::Namespace(context, take_text($2));
-    }
+    | resource_binding
     | type_declaration {
         $$ = $1;
     }
-    | extern_declaration {
-        $$ = $1;
-    }
     | KW_EXCEPTION IDENTIFIER {
-        $$ = Declaration::Exception(context, take_text($2));
-    }
-    | KW_EXCEPTION IDENTIFIER KW_OF type_expr {
-        $$ = Declaration::Exception(context, take_text($2), $4);
+        $$ = Declaration::exception(takeText($2));
     }
     | body_item {
-        $$ = Declaration::ExpressionDecl(context, $1);
+        $$ = Declaration::expressionDecl($1);
+    }
+    | local_binding_expr {
+        $$ = Declaration::expressionDecl($1);
     }
 ;
 
 qualified_name:
-    IDENTIFIER {
-        $$ = $1;
-    }
-    | KW_GLOBAL DOT IDENTIFIER {
-        $$ = $3;
-        $$->insert(0, "global.");
-    }
-    | qualified_name DOT IDENTIFIER {
+    IDENTIFIER { $$ = $1; }
+    | qualified_name "." IDENTIFIER {
         $1->append(".").append(*$3);
         delete $3;
         $$ = $1;
@@ -252,15 +241,15 @@ access_opt:
     | KW_PUBLIC {
         $$ = Public;
     }
-    | KW_INTERNAL {
-        $$ = Internal;
-    }
 ;
 
 binding_group:
     KW_LET rec_opt bindings {
-        if (!validate_binding_group(*$3, $2, @1)) YYERROR;
-        $$ = BindingGroup::Create(context, *$3, $2);
+        if (!validateBindingGroup(*$3, $2, @1)) {
+            deleteNodeList($3);
+            YYERROR;
+        }
+        $$ = BindingGroup::create($3, $2);
     }
 ;
 
@@ -275,7 +264,7 @@ rec_opt:
 
 bindings:
     binding {
-        $$ = create_semantic_list<binding_list>(context, {$1});
+        $$ = new BindingList({$1});
     }
     | bindings KW_AND binding {
         $1->push_back($3);
@@ -284,50 +273,34 @@ bindings:
 ;
 
 binding:
-    binding_modifiers IDENTIFIER parameters_opt result_type_opt OP_EQUAL_OR_EQUALS_SIGN body {
-        $$ = Binding::Create(context, take_text($2), *$3, $4, $6, $1);
+    binding_modifiers IDENTIFIER parameters_opt result_type_opt "=" body {
+        $$ = Binding::create(takeText($2), $3, $4, $6, $1);
     }
 ;
 
 resource_binding:
-    resource_keyword IDENTIFIER result_type_opt OP_EQUAL_OR_EQUALS_SIGN body {
-        $$ = Declaration::Resource(context, take_text($2), $3, $5, $1);
+    KW_USE IDENTIFIER result_type_opt "=" body {
+        $$ = Declaration::resource(takeText($2), $3, $5);
     }
 ;
 
 binding_modifiers:
-    %empty {
-        $$ = 0;
-    }
-    | binding_modifiers KW_MUTABLE {
-        $$ = $1 | Mutable;
-    }
-    | binding_modifiers KW_INLINE {
-        $$ = $1 | Inline;
-    }
-    | binding_modifiers KW_PRIVATE {
-        $$ = $1 | Private;
-    }
-    | binding_modifiers KW_PUBLIC {
-        $$ = $1 | Public;
-    }
-    | binding_modifiers KW_INTERNAL {
-        $$ = $1 | Internal;
+    access_opt
+    | KW_MUTABLE access_opt {
+        $$ = $2 | Mutable;
     }
 ;
 
 parameters_opt:
     %empty {
-        $$ = create_semantic_list<parameter_list>(context);
+        $$ = new ParameterList();
     }
-    | parameters {
-        $$ = $1;
-    }
+    | parameters
 ;
 
 parameters:
     parameter {
-        $$ = create_semantic_list<parameter_list>(context, {$1});
+        $$ = new ParameterList({$1});
     }
     | parameters parameter {
         $1->push_back($2);
@@ -337,15 +310,15 @@ parameters:
 
 parameter:
     IDENTIFIER {
-        $$ = Parameter::Name(context, take_text($1));
+        $$ = Parameter::name(takeText($1));
     }
-    | WILDCARD {
-        $$ = Parameter::Wildcard(context);
+    | "_" {
+        $$ = Parameter::wildcard();
     }
-    | LPAREN RPAREN {
-        $$ = Parameter::Unit(context);
+    | "(" ")" {
+        $$ = Parameter::unit();
     }
-    | LPAREN parameter_fields RPAREN {
+    | "(" parameter_fields ")" {
         $$ = $2;
         $$->flags |= Parenthesized;
     }
@@ -355,20 +328,20 @@ parameter_fields:
     parameter_field {
         $$ = $1;
     }
-    | parameter_fields COMMA parameter_field {
-        $$ = Parameter::Tuple(context, $1, $3);
+    | parameter_fields "," parameter_field {
+        $$ = Parameter::tuple($1, $3);
     }
 ;
 
 parameter_field:
     IDENTIFIER {
-        $$ = Parameter::Name(context, take_text($1));
+        $$ = Parameter::name(takeText($1));
     }
-    | IDENTIFIER COLON type_expr {
-        $$ = Parameter::Name(context, take_text($1), $3);
+    | IDENTIFIER ":" type_expr {
+        $$ = Parameter::name(takeText($1), $3);
     }
-    | WILDCARD {
-        $$ = Parameter::Wildcard(context);
+    | "_" {
+        $$ = Parameter::wildcard();
     }
 ;
 
@@ -376,270 +349,173 @@ result_type_opt:
     %empty {
         $$ = nullptr;
     }
-    | COLON type_expr {
+    | ":" type_expr {
         $$ = $2;
-    }
-;
-
-resource_keyword:
-    KW_USE {
-        $$ = 0;
-    }
-    | KW_USE_BANG {
-        $$ = UseBang;
     }
 ;
 
 /* ----- выражения ----- */
 
-/* Приоритеты операторов объявлены выше; применение и постфиксные операции задаются структурой правил. */
+/* Приоритеты операторов объявлены выше, а применение и постфиксные операции заданы отдельными правилами */
 
 expr:
-    application_expr {
-        $$ = $1;
+    application_expr
+    | expr "," expr {
+        $$ = Expression::tuple($1, $3);
     }
-    | expr COMMA expr {
-        $$ = Expression::Tuple(context, $1, $3);
-    }
-    | expr OP_ASSIGN expr {
-        $$ = Expression::Assign(context, $1, $3);
-    }
-    | expr OP_ASSIGN body {
-        $$ = Expression::Assign(context, $1, $3);
-    }
-    | expr OP_BOOL_OR expr {
-        $$ = Expression::BinOp(context, BinaryOperation::BooleanOr, $1, $3);
-    }
-    | expr OP_BOOL_AND expr {
-        $$ = Expression::BinOp(context, BinaryOperation::BooleanAnd, $1, $3);
-    }
-    | expr OP_EQUAL_OR_EQUALS_SIGN expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Equal, $1, $3);
-    }
-    | expr OP_NOT_EQUAL expr {
-        $$ = Expression::BinOp(context, BinaryOperation::NotEqual, $1, $3);
-    }
-    | expr OP_LT expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Less, $1, $3);
-    }
-    | expr OP_LE expr {
-        $$ = Expression::BinOp(context, BinaryOperation::LessEqual, $1, $3);
-    }
-    | expr OP_GT expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Greater, $1, $3);
-    }
-    | expr OP_GE expr {
-        $$ = Expression::BinOp(context, BinaryOperation::GreaterEqual, $1, $3);
-    }
-    | expr OP_CONS expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Cons, $1, $3);
-    }
-    | expr RANGE expr {
-        // Левая ассоциативность допускает обе формы диапазона без неоднозначного
-        // правила с тремя операндами; четвёртый компонент всегда недопустим
-        $$ = Expression::Range(context, $1, $3);
-        if (!$$) {
-            yyerror("A range has at most three components");
+    | expr "<-" expr {
+        if (!validateAssignmentTarget($1, @1)) {
+            delete $1;
+            delete $3;
             YYERROR;
         }
+        $$ = Expression::assign($1, $3);
     }
-    | expr OP_PLUS expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Add, $1, $3);
+    | expr "<-" body {
+        if (!validateAssignmentTarget($1, @1)) {
+            delete $1;
+            delete $3;
+            YYERROR;
+        }
+        $$ = Expression::assign($1, $3);
     }
-    | expr OP_MINUS expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Subtract, $1, $3);
+    | expr "||" expr {
+        $$ = Expression::binOp(BinaryOperation::BooleanOr, $1, $3);
     }
-    | expr OP_MUL expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Multiply, $1, $3);
+    | expr "&&" expr {
+        $$ = Expression::binOp(BinaryOperation::BooleanAnd, $1, $3);
     }
-    | expr OP_DIV expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Divide, $1, $3);
+    | expr "=" expr {
+        $$ = Expression::binOp(BinaryOperation::Equal, $1, $3);
     }
-    | expr OP_MOD expr {
-        $$ = Expression::BinOp(context, BinaryOperation::Modulo, $1, $3);
+    | expr "<>" expr {
+        $$ = Expression::binOp(BinaryOperation::NotEqual, $1, $3);
     }
-    | OP_MINUS expr %prec UNARY {
-        $$ = Expression::UnOp(context, UnaryOperation::Negate, $2);
+    | expr "<" expr {
+        $$ = Expression::binOp(BinaryOperation::Less, $1, $3);
     }
-    | OP_PLUS expr %prec UNARY {
-        $$ = Expression::UnOp(context, UnaryOperation::Positive, $2);
+    | expr "<=" expr {
+        $$ = Expression::binOp(BinaryOperation::LessEqual, $1, $3);
     }
-    | KW_ASSERT expr %prec KEYWORD_EXPR {
-        $$ = Expression::UnOp(context, UnaryOperation::AssertValue, $2);
+    | expr ">" expr {
+        $$ = Expression::binOp(BinaryOperation::Greater, $1, $3);
     }
-    | KW_LAZY expr %prec KEYWORD_EXPR {
-        $$ = Expression::UnOp(context, UnaryOperation::Lazy, $2);
+    | expr ">=" expr {
+        $$ = Expression::binOp(BinaryOperation::GreaterEqual, $1, $3);
     }
-    | KW_UPCAST expr %prec UNARY {
-        $$ = Expression::UnOp(context, UnaryOperation::Upcast, $2);
+    | expr "+" expr {
+        $$ = Expression::binOp(BinaryOperation::Add, $1, $3);
     }
-    | KW_DOWNCAST expr %prec UNARY {
-        $$ = Expression::UnOp(context, UnaryOperation::Downcast, $2);
+    | expr "-" expr {
+        $$ = Expression::binOp(BinaryOperation::Subtract, $1, $3);
     }
-    | KW_FIXED expr %prec KEYWORD_EXPR {
-        $$ = Expression::UnOp(context, UnaryOperation::Fixed, $2);
+    | expr "*" expr {
+        $$ = Expression::binOp(BinaryOperation::Multiply, $1, $3);
+    }
+    | expr "/" expr {
+        $$ = Expression::binOp(BinaryOperation::Divide, $1, $3);
+    }
+    | expr "%" expr {
+        $$ = Expression::binOp(BinaryOperation::Modulo, $1, $3);
+    }
+    | "-" expr %prec UNARY {
+        $$ = resolveNegatedLiteral($2, @1, @2) ? $2 : Expression::unOp(UnaryOperation::Negate, $2);
+    }
+    | "+" expr %prec UNARY {
+        $$ = Expression::unOp(UnaryOperation::Positive, $2);
     }
 ;
 
 application_expr:
-    postfix_expr {
-        $$ = $1;
-    }
+    postfix_expr
     | application_expr postfix_expr {
-        $$ = Expression::Apply(context, $1, $2);
+        $$ = Expression::apply($1, $2);
+    }
+    | application_expr signed_argument {
+        $$ = Expression::apply($1, $2);
+    }
+;
+
+signed_argument:
+    ARG_MINUS postfix_expr {
+        $$ = resolveNegatedLiteral($2, @1, @2) ? $2 : Expression::unOp(UnaryOperation::Negate, $2);
+    }
+    | ARG_PLUS postfix_expr {
+        $$ = Expression::unOp(UnaryOperation::Positive, $2);
     }
 ;
 
 postfix_expr:
-    atom_expr {
-        $$ = $1;
+    atom_expr
+    | KW_BASE "." IDENTIFIER {
+        $$ = Expression::memberAccess(Expression::id("base"), takeText($3));
     }
-    | postfix_expr HIGH_PRECEDENCE_APP LPAREN call_argument RPAREN {
-        $$ = Expression::Call(context, $1, $4);
+    | postfix_expr "$app" "(" call_argument ")" {
+        $$ = Expression::call($1, $4);
     }
-    | postfix_expr HIGH_PRECEDENCE_TYAPP OP_LT type_arguments_opt OP_GT {
-        $$ = Expression::TypeApply(context, $1, *$4);
+    | postfix_expr "." IDENTIFIER {
+        $$ = Expression::memberAccess($1, takeText($3));
     }
-    | postfix_expr DOT IDENTIFIER {
-        $$ = Expression::MemberAccess(context, $1, take_text($3));
-    }
-    | postfix_expr DOT LBRACKET expr RBRACKET {
-        $$ = Expression::Index(context, $1, $4);
+    | postfix_expr "." "[" expr "]" {
+        if ($4->type == ExpressionType::Tuple && !($4->flags & Parenthesized)) {
+            delete $1;
+            delete $4;
+            reportSyntaxError("An array index must have one component", @4);
+            YYERROR;
+        }
+        $$ = Expression::index($1, $4);
     }
 ;
 
 atom_expr:
     IDENTIFIER {
-        $$ = Expression::Id(context, take_text($1));
+        $$ = Expression::id(takeText($1));
     }
-    | KW_GLOBAL DOT IDENTIFIER {
-        $$ = Expression::GlobalId(context, take_text($3));
+    | literal
+    | "(" ")" {
+        $$ = Expression::unit();
     }
-    | KW_BASE {
-        $$ = Expression::Id(context, "base");
-    }
-    | literal {
-        $$ = $1;
-    }
-    | LPAREN RPAREN {
-        $$ = Expression::Unit(context);
-    }
-    | LPAREN sequence_expr RPAREN {
+    | "(" sequence_expr ")" {
         $$ = $2;
         $$->flags |= Parenthesized;
     }
-    | LPAREN expr COLON type_expr RPAREN {
-        $$ = Expression::Annotation(context, $2, $4);
+    | "(" expr ":" type_expr ")" {
+        $$ = Expression::annotation($2, $4);
     }
-    | LBRACKET elements_opt RBRACKET {
-        $$ = Expression::List(context, *$2);
+    | "[|" elements_opt "|]" {
+        $$ = Expression::array($2);
     }
-    | ARRAY_START elements_opt ARRAY_END {
-        $$ = Expression::Array(context, *$2);
-    }
-    | KW_BEGIN sequence_expr KW_END {
-        $$ = $2;
-        $$->flags |= Parenthesized;
-    }
-    | IDENTIFIER LBRACE sequence_expr RBRACE {
-        $$ = Expression::Computation(context, take_text($1), $3);
-    }
-    | KW_NEW qualified_name constructor_call_open elements_args_opt RPAREN {
-        $$ = Expression::New(context, take_text($2), $4);
-    }
-    | KW_NEW qualified_name type_application_open type_arguments_opt OP_GT constructor_call_open elements_args_opt RPAREN {
-        $$ = Expression::NewTyped(context, take_text($2), *$4, $7);
-    }
-    | interpolation {
-        $$ = $1;
+    | KW_NEW qualified_name constructor_call_open call_argument ")" {
+        $$ = Expression::makeNew(takeText($2), $4);
     }
 ;
 
 literal:
-    numeric_literal {
-        $$ = $1;
-    }
+    numeric_literal
     | STRING_LITERAL {
-        try { $$ = Expression::StringVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
+        $$ = Expression::stringVal(takeText($1));
     }
     | CHAR_LITERAL {
-        try { $$ = Expression::CharVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
-    }
-    | BYTE_STRING_LITERAL {
-        try { $$ = Expression::StringVal(context, *$1, true); }
-        catch (...) { delete $1; throw; }
-        delete $1;
+        $$ = Expression::charVal($1);
     }
     | BOOL_TRUE {
-        $$ = Expression::BoolVal(context, true);
+        $$ = Expression::boolVal(true);
     }
     | BOOL_FALSE {
-        $$ = Expression::BoolVal(context, false);
-    }
-    | KW_NULL {
-        $$ = Expression::Null(context);
+        $$ = Expression::boolVal(false);
     }
 ;
 
 numeric_literal:
     INT_LITERAL {
-        try { $$ = Expression::IntVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
-    }
-    | FLOAT32_LITERAL {
-        try { $$ = Expression::FloatVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
+        $$ = Expression::intVal(takeInteger($1, @1));
     }
     | FLOAT64_LITERAL {
-        try { $$ = Expression::FloatVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
-    }
-    | DECIMAL_LITERAL {
-        try { $$ = Expression::DecimalVal(context, *$1); }
-        catch (...) { delete $1; throw; }
-        delete $1;
-    }
-;
-
-interpolation:
-    INTERP_START interpolation_parts INTERP_END {
-        $$ = create_interpolated_string(context, *$2);
-    }
-;
-
-interpolation_parts:
-    %empty {
-        $$ = create_semantic_list<expression_list>(context);
-    }
-    | interpolation_parts interpolation_part {
-        $1->push_back($2);
-        $$ = $1;
-    }
-;
-
-interpolation_part:
-    INTERP_TEXT {
-        $$ = create_interpolation_text(context, take_text($1));
-    }
-    | INTERP_EXPR_START body_item INTERP_EXPR_END {
-        $$ = create_interpolation_expression(context, $2);
+        $$ = Expression::floatVal(takeFloat($1));
     }
 ;
 
 /* ----- сложные выражения ----- */
-
-conditional_expr:
-    KW_IF expr KW_THEN body else_opt {
-        $$ = Expression::If(context, $2, $4, $5);
-    }
-;
 
 else_opt:
     %empty {
@@ -649,31 +525,13 @@ else_opt:
         $$ = $2;
     }
     | KW_ELIF expr KW_THEN body else_opt {
-        $$ = Expression::If(context, $2, $4, $5);
-    }
-;
-
-lambda_expr:
-    KW_FUN parameters ARROW body {
-        $$ = Expression::Lambda(context, *$2, $4);
-    }
-;
-
-match_expr:
-    KW_MATCH expr KW_WITH match_cases OBLOCKEND {
-        $$ = Expression::Match(context, $2, *$4);
-    }
-;
-
-function_expr:
-    KW_FUNCTION match_cases OBLOCKEND {
-        $$ = Expression::Function(context, *$2);
+        $$ = Expression::makeIf($2, $4, $5);
     }
 ;
 
 match_cases:
     match_case {
-        $$ = create_semantic_list<match_case_list>(context, {$1});
+        $$ = new MatchCaseList({$1});
     }
     | match_cases match_case {
         $1->push_back($2);
@@ -682,8 +540,8 @@ match_cases:
 ;
 
 match_case:
-    BAR pattern guard_opt ARROW body {
-        $$ = MatchCase::Create(context, $2, $3, $5);
+    "|" pattern guard_opt "->" body {
+        $$ = MatchCase::create($2, $3, $5);
     }
 ;
 
@@ -696,21 +554,6 @@ guard_opt:
     }
 ;
 
-while_expr:
-    KW_WHILE expr KW_DO body done_opt {
-        $$ = Expression::While(context, $2, $4);
-    }
-;
-
-for_expr:
-    KW_FOR IDENTIFIER OP_EQUAL_OR_EQUALS_SIGN expr direction expr KW_DO body done_opt {
-        $$ = Expression::For(context, take_text($2), $4, $6, $8, $5);
-    }
-    | KW_FOR IDENTIFIER KW_IN expr KW_DO body done_opt {
-        $$ = Expression::ForEach(context, take_text($2), $4, $6);
-    }
-;
-
 direction:
     KW_TO {
         $$ = 0;
@@ -720,141 +563,122 @@ direction:
     }
 ;
 
-done_opt:
-    ODONE
-    | KW_DONE
+for_source:
+    expr
+    | expr ".." expr {
+        $$ = Expression::range($1, $3);
+    }
 ;
 
-try_expr:
-    KW_TRY body KW_WITH match_cases OBLOCKEND ODONE {
-        $$ = Expression::TryWith(context, $2, *$4);
+for_pattern:
+    IDENTIFIER {
+        $$ = Pattern::id(takeText($1));
     }
-    | KW_TRY body KW_FINALLY body ODONE {
-        $$ = Expression::TryFinally(context, $2, $4);
+    | "_" {
+        $$ = Pattern::wildcard();
     }
 ;
 
 /* ----- последовательности ----- */
 
-/* Layout обрамляет тела $begin/$end и разделяет элементы $sep/$in.
-   Сложные выражения входят через body_item: это сохраняет границы их тел,
-   в том числе внутри скобок и интерполяции, без дополнительных альтернатив expr. */
+/* Фильтр обрамляет тела $begin/$end и разделяет элементы $sep/$in
+   Сложные выражения входят через body_item, в том числе внутри скобок */
 body:
-    OBLOCKBEGIN sequence_expr OBLOCKEND {
+    "$begin" sequence_expr "$end" {
         $$ = $2;
     }
-    | OBLOCKBEGIN error OBLOCKEND {
+    | "$begin" error "$end" {
         $$ = nullptr;
         yyerrok;
     }
 ;
 
 body_item:
-    expr {
-        $$ = $1;
-    }
+    expr
     | KW_DO body {
-        $$ = Expression::Do(context, $2);
+        $$ = Expression::makeDo($2);
     }
-    | conditional_expr {
-        $$ = $1;
+    | KW_IF expr KW_THEN body else_opt {
+        $$ = Expression::makeIf($2, $4, $5);
     }
-    | lambda_expr {
-        $$ = $1;
+    | KW_FUN parameters "->" body {
+        $$ = Expression::lambda($2, $4);
     }
-    | match_expr {
-        $$ = $1;
+    | KW_MATCH expr KW_WITH match_cases "$end" {
+        $$ = Expression::match($2, $4);
     }
-    | function_expr {
-        $$ = $1;
+    | KW_FUNCTION match_cases "$end" {
+        $$ = Expression::function($2);
     }
-    | while_expr {
-        $$ = $1;
+    | KW_WHILE expr KW_DO body "$done" {
+        $$ = Expression::makeWhile($2, $4);
     }
-    | for_expr {
-        $$ = $1;
+    | KW_FOR IDENTIFIER "=" expr direction expr KW_DO body "$done" {
+        $$ = Expression::makeFor(takeText($2), $4, $6, $8, $5);
     }
-    | try_expr {
-        $$ = $1;
+    | KW_FOR for_pattern KW_IN for_source KW_DO body "$done" {
+        $$ = Expression::forEach($2, $4, $6);
     }
-    | KW_YIELD expr {
-        $$ = Expression::Yield(context, $2);
+    | KW_TRY body KW_WITH match_cases "$end" "$done" {
+        $$ = Expression::tryWith($2, $4);
     }
-    | KW_YIELD_BANG expr {
-        $$ = Expression::Yield(context, $2, true);
-    }
-    | KW_RETURN expr {
-        $$ = Expression::Return(context, $2);
-    }
-    | KW_RETURN_BANG expr {
-        $$ = Expression::Return(context, $2, true);
-    }
-    | KW_SELECT expr {
-        $$ = Expression::Select(context, $2);
-    }
-    | reserved_keyword {
-        $$ = $1;
-    }
-;
-
-reserved_keyword:
-    KW_OR {
-        $$ = nullptr;
-        yyerror("'or' is reserved for ML compatibility; use '||' for Boolean disjunction");
-        YYERROR;
+    | KW_TRY body KW_FINALLY body "$done" {
+        $$ = Expression::tryFinally($2, $4);
     }
 ;
 
 sequence_expr:
-    body_item { $$ = $1; }
-    | sequence_prefix body_item {
-        $$ = Expression::Sequence(context, *$1, $2);
+    sequence_end
+    | sequence_prefix sequence_end {
+        $$ = Expression::sequence($1, $2);
     }
-    | binding_group KW_IN body {
-        $$ = Expression::LocalBinding(context, $1, $3);
+;
+
+sequence_end:
+    body_item
+    | local_binding_expr
+;
+
+local_binding_expr:
+    local_declaration KW_IN body {
+        $$ = Expression::localBinding($1, $3);
     }
+;
+
+local_declaration:
+    binding_group { $$ = $1; }
+    | resource_binding
 ;
 
 sequence_prefix:
-    body_item OBLOCKSEP {
-        $$ = create_semantic_list<sequence_list>(context, {sequence_item{$1, nullptr}});
+    sequence_item {
+        $$ = new SequenceList({$1});
     }
-    | body_item SEMICOLON {
-        $$ = create_semantic_list<sequence_list>(context, {sequence_item{$1, nullptr}});
-    }
-    | binding_group ODECLEND {
-        $$ = create_semantic_list<sequence_list>(context, {sequence_item{nullptr, $1}});
-    }
-    | resource_binding ODECLEND {
-        $$ = create_semantic_list<sequence_list>(context, {sequence_item{nullptr, $1}});
-    }
-    | sequence_prefix body_item OBLOCKSEP {
-        $1->push_back(sequence_item{$2, nullptr});
-        $$ = $1;
-    }
-    | sequence_prefix body_item SEMICOLON {
-        $1->push_back(sequence_item{$2, nullptr});
-        $$ = $1;
-    }
-    | sequence_prefix binding_group ODECLEND {
-        $1->push_back(sequence_item{nullptr, $2});
-        $$ = $1;
-    }
-    | sequence_prefix resource_binding ODECLEND {
-        $1->push_back(sequence_item{nullptr, $2});
+    | sequence_prefix sequence_item {
+        $1->push_back($2);
         $$ = $1;
     }
 ;
 
+sequence_item:
+    body_item item_separator {
+        $$ = SequenceItem{$1, nullptr};
+    }
+    | local_declaration "$in" {
+        $$ = SequenceItem{nullptr, $1};
+    }
+;
+
+item_separator:
+    ";"
+    | "$sep"
+;
+
 elements:
-    expr {
-        $$ = create_semantic_list<expression_list>(context, {$1});
+    body_item {
+        $$ = new ExpressionList({$1});
     }
-    | elements SEMICOLON expr {
-        $1->push_back($3);
-        $$ = $1;
-    }
-    | elements OBLOCKSEP expr {
+    | elements item_separator body_item {
         $1->push_back($3);
         $$ = $1;
     }
@@ -862,310 +686,160 @@ elements:
 
 elements_opt:
     %empty {
-        $$ = create_semantic_list<expression_list>(context);
+        $$ = new ExpressionList();
     }
-    | elements {
-        $$ = $1;
-    }
-;
-
-elements_args_opt:
-    %empty {
-        $$ = Expression::Unit(context);
-    }
-    | expr {
-        $$ = $1;
-    }
+    | elements
+    | elements ";"
 ;
 
 constructor_call_open:
-    LPAREN
-    | HIGH_PRECEDENCE_APP LPAREN
+    "("
+    | "$app" "("
 ;
 
 call_argument:
     %empty {
-        $$ = Expression::Unit(context);
+        $$ = Expression::unit();
     }
     | sequence_expr {
         $$ = $1;
         $$->flags |= Parenthesized;
     }
-    | expr COLON type_expr {
-        $$ = Expression::Annotation(context, $1, $3);
+    | expr ":" type_expr {
+        $$ = Expression::annotation($1, $3);
     }
 ;
 
 /* ----- образцы ----- */
 
 pattern:
-    cons_pattern {
-        $$ = $1;
-    }
-    | pattern COMMA cons_pattern {
-        $$ = Pattern::Tuple(context, $1, $3);
-    }
-;
-
-cons_pattern:
-    pattern_application {
-        $$ = $1;
-    }
-    | pattern_application OP_CONS cons_pattern {
-        $$ = Pattern::Cons(context, $1, $3);
-    }
-;
-
-pattern_application:
-    atomic_pattern {
-        $$ = $1;
-    }
-    | pattern_application atomic_pattern {
-        $$ = Pattern::Apply(context, $1, $2);
+    atomic_pattern
+    | pattern "," atomic_pattern {
+        $$ = Pattern::tuple($1, $3);
     }
 ;
 
 atomic_pattern:
     qualified_name {
-        $$ = Pattern::Id(context, take_text($1));
+        $$ = Pattern::id(takeText($1));
     }
-    | WILDCARD {
-        $$ = Pattern::Wildcard(context);
+    | "_" {
+        $$ = Pattern::wildcard();
     }
     | literal {
-        $$ = Pattern::Literal(context, $1);
+        $$ = Pattern::literal($1);
     }
-    | OP_MINUS numeric_literal {
-        $2->flags |= Negative;
-        $$ = Pattern::Literal(context, $2);
+    | "-" numeric_literal {
+        if (!resolveNegatedLiteral($2, @1, @2)) $2->flags |= Negative;
+        $$ = Pattern::literal($2);
     }
-    | LPAREN RPAREN {
-        $$ = Pattern::Unit(context);
+    | "+" numeric_literal {
+        $$ = Pattern::literal($2);
     }
-    | LPAREN pattern RPAREN {
+    | "(" ")" {
+        $$ = Pattern::unit();
+    }
+    | "(" pattern ")" {
         $$ = $2;
         $$->flags |= Parenthesized;
     }
-    | LBRACKET patterns_opt RBRACKET {
-        $$ = Pattern::List(context, *$2);
-    }
-;
-
-patterns_opt:
-    %empty {
-        $$ = create_semantic_list<pattern_list>(context);
-    }
-    | patterns {
-        $$ = $1;
-    }
-;
-
-patterns:
-    pattern {
-        $$ = create_semantic_list<pattern_list>(context, {$1});
-    }
-    | patterns SEMICOLON pattern {
-        $1->push_back($3);
-        $$ = $1;
+    | "(" IDENTIFIER ":" type_expr ")" {
+        $$ = Pattern::id(takeText($2), $4);
+        $$->flags |= Parenthesized;
     }
 ;
 
 /* ----- типы ----- */
 
 type_expr:
-    tuple_type {
-        $$ = $1;
-    }
-    | tuple_type ARROW type_expr {
-        $$ = TypeNode::Function(context, $1, $3);
+    tuple_type
+    | tuple_type "->" type_expr {
+        $$ = TypeNode::function($1, $3);
     }
 ;
 
 tuple_type:
-    postfix_type {
-        $$ = $1;
-    }
-    | tuple_type OP_MUL postfix_type {
-        $$ = TypeNode::Tuple(context, $1, $3);
+    postfix_type
+    | tuple_type "*" postfix_type {
+        $$ = TypeNode::tuple($1, $3);
     }
 ;
 
 postfix_type:
-    atomic_type {
-        $$ = $1;
-    }
-    | postfix_type IDENTIFIER {
-        $$ = TypeNode::Apply(context, take_text($2), $1);
-    }
-    | postfix_type LBRACKET RBRACKET {
-        $$ = TypeNode::Array(context, $1);
+    atomic_type
+    | postfix_type "[" "]" {
+        $$ = TypeNode::array($1);
     }
 ;
 
 atomic_type:
     qualified_name {
-        $$ = TypeNode::Name(context, take_text($1));
+        $$ = TypeNode::name(takeText($1));
     }
-    | KW_VOID {
-        $$ = TypeNode::Name(context, "void");
+    | "_" {
+        $$ = TypeNode::name("_");
     }
-    | WILDCARD {
-        $$ = TypeNode::Name(context, "_");
-    }
-    | TYPE_PARAMETER {
-        $$ = TypeNode::Name(context, take_text($1));
-    }
-    | qualified_name type_application_open type_arguments_opt OP_GT {
-        $$ = TypeNode::GenericApply(context, TypeNode::Name(context, take_text($1)), *$3);
-    }
-    | LPAREN type_expr RPAREN {
+    | "(" type_expr ")" {
         $$ = $2;
         $$->flags |= Parenthesized;
     }
 ;
 
-// §15.3 вставляет $tyapp только при смежности имени и '<'. В позиции типа
-// допустима также обычная форма C <T>; в выражениях эта альтернатива не нужна.
-type_application_open:
-    HIGH_PRECEDENCE_TYAPP OP_LT
-    | OP_LT
-;
-
-type_arguments_opt:
-    %empty { $$ = create_semantic_list<type_list>(context); }
-    | type_arguments { $$ = $1; }
-;
-
-type_arguments:
-    type_expr { $$ = create_semantic_list<type_list>(context, {$1}); }
-    | type_arguments COMMA type_expr { $1->push_back($3); $$ = $1; }
-;
-
 /* ----- определения типов и члены классов ----- */
 
 type_declaration:
-    KW_TYPE access_opt IDENTIFIER constructor_opt self_opt OP_EQUAL_OR_EQUALS_SIGN type_definition {
-        $$ = TypeDeclaration::Create(context, take_text($3), $4, take_text($5), $7, $2);
+    KW_TYPE access_opt IDENTIFIER constructor_parameters "=" "$begin" class_members "$end" {
+        $$ = TypeDeclaration::create(takeText($3), $4, TypeNode::makeClass($7), $2);
+    }
+    | KW_TYPE access_opt IDENTIFIER "=" "$begin" class_members "$end" {
+        $$ = TypeDeclaration::create(takeText($3), nullptr, TypeNode::makeClass($6), $2);
+    }
+    | KW_TYPE access_opt IDENTIFIER "=" enum_cases {
+        $$ = TypeDeclaration::create(takeText($3), nullptr, TypeNode::makeEnum($5), $2);
     }
 ;
 
-type_definition:
-    type_expr {
-        $$ = TypeNode::Alias(context, $1);
+enum_cases:
+    enum_case {
+        $$ = new MemberList({$1});
     }
-    | LBRACE record_fields RBRACE {
-        $$ = TypeNode::Record(context, *$2);
+    | "|" enum_case {
+        $$ = new MemberList({$2});
     }
-    | union_cases {
-        $$ = TypeNode::Union(context, *$1);
-    }
-    | OBLOCKBEGIN class_members OBLOCKEND {
-        $$ = TypeNode::Class(context, *$2);
-    }
-    | KW_CLASS OBLOCKBEGIN class_members_opt OBLOCKEND KW_END {
-        $$ = TypeNode::Class(context, *$3, ClassKind::ClassKeyword);
-    }
-    | KW_STRUCT OBLOCKBEGIN class_members_opt OBLOCKEND KW_END {
-        $$ = TypeNode::Class(context, *$3, ClassKind::StructKeyword);
-    }
-    | KW_INTERFACE OBLOCKBEGIN class_members_opt OBLOCKEND KW_END {
-        $$ = TypeNode::Class(context, *$3, ClassKind::InterfaceKeyword);
-    }
-    | KW_DELEGATE KW_OF type_expr {
-        $$ = TypeNode::Delegate(context, $3);
-    }
-;
-
-record_fields:
-    record_field {
-        $$ = create_semantic_list<member_list>(context, {$1});
-    }
-    | record_fields OBLOCKSEP record_field {
-        $1->push_back($3);
-        $$ = $1;
-    }
-    | record_fields SEMICOLON record_field {
+    | enum_cases "|" enum_case {
         $1->push_back($3);
         $$ = $1;
     }
 ;
 
-record_field:
-    binding_modifiers IDENTIFIER COLON type_expr {
-        $$ = Member::Field(context, take_text($2), $4, $1);
+enum_case:
+    IDENTIFIER "=" INT_LITERAL {
+        $$ = Member::enumCase(takeText($1), takeInteger($3, @3));
     }
-;
-
-union_cases:
-    union_case {
-        $$ = create_semantic_list<member_list>(context, {$1});
+    | IDENTIFIER "=" "-" INT_LITERAL {
+        IntLiteral literal = takeInteger($4, @4);
+        const bool resolved = resolveInt32Minimum(literal, @3, @4);
+        $$ = Member::enumCase(takeText($1), literal, !resolved);
     }
-    | union_cases union_case {
-        $1->push_back($2);
-        $$ = $1;
-    }
-;
-
-union_case:
-    BAR IDENTIFIER {
-        $$ = Member::UnionCase(context, take_text($2));
-    }
-    | BAR IDENTIFIER KW_OF union_payload {
-        $$ = Member::UnionCase(context, take_text($2), $4);
-    }
-    | BAR IDENTIFIER OP_EQUAL_OR_EQUALS_SIGN INT_LITERAL {
-        try { $$ = Member::EnumCase(context, take_text($2), *$4); }
-        catch (...) { delete $4; throw; }
-        delete $4;
-    }
-    | BAR IDENTIFIER OP_EQUAL_OR_EQUALS_SIGN OP_MINUS INT_LITERAL {
-        try { $$ = Member::EnumCase(context, take_text($2), *$5, true); }
-        catch (...) { delete $5; throw; }
-        delete $5;
-    }
-;
-
-union_payload:
-    union_field {
-        $$ = $1;
-    }
-    | union_payload OP_MUL union_field {
-        $$ = TypeNode::Tuple(context, $1, $3);
-    }
-;
-
-union_field:
-    postfix_type {
-        $$ = $1;
-    }
-    | IDENTIFIER COLON postfix_type {
-        $$ = TypeNode::NamedField(context, take_text($1), $3);
-    }
-;
-
-constructor_opt:
-    %empty {
-        $$ = nullptr;
-    }
-    | constructor_parameters {
-        $$ = $1;
+    | IDENTIFIER "=" "+" INT_LITERAL {
+        $$ = Member::enumCase(takeText($1), takeInteger($4, @4));
     }
 ;
 
 constructor_parameters:
-    LPAREN RPAREN {
-        $$ = create_semantic_list<parameter_list>(context);
+    "(" ")" {
+        $$ = new ParameterList();
     }
-    | LPAREN constructor_fields RPAREN {
+    | "(" constructor_fields ")" {
         $$ = $2;
     }
 ;
 
 constructor_fields:
     constructor_field {
-        $$ = create_semantic_list<parameter_list>(context, {$1});
+        $$ = new ParameterList({$1});
     }
-    | constructor_fields COMMA constructor_field {
+    | constructor_fields "," constructor_field {
         $1->push_back($3);
         $$ = $1;
     }
@@ -1173,97 +847,54 @@ constructor_fields:
 
 constructor_field:
     IDENTIFIER result_type_opt {
-        $$ = Parameter::Name(context, take_text($1), $2);
-    }
-;
-
-self_opt:
-    %empty {
-        $$ = nullptr;
-    }
-    | KW_AS IDENTIFIER {
-        $$ = $2;
-    }
-;
-
-class_members_opt:
-    %empty {
-        $$ = create_semantic_list<member_list>(context);
-    }
-    | class_members {
-        $$ = $1;
+        $$ = Parameter::name(takeText($1), $2);
     }
 ;
 
 class_members:
     class_member {
-        $$ = create_semantic_list<member_list>(context, {$1});
+        $$ = new MemberList({$1});
     }
-    | class_members OBLOCKSEP class_member {
+    | inheritance {
+        $$ = new MemberList({$1});
+    }
+    | class_members "$sep" class_member {
         $1->push_back($3);
         $$ = $1;
     }
 ;
 
+inheritance:
+    KW_INHERIT qualified_name constructor_call_open call_argument ")" {
+        $$ = Member::inherit(Expression::call(Expression::id(takeText($2)), $4));
+    }
+;
+
 class_member:
     binding_group {
-        $$ = Member::Bindings(context, $1);
+        $$ = Member::bindings($1);
     }
-    | KW_STATIC binding_group {
-        $2->flags |= Static;
-        $$ = Member::Bindings(context, $2);
-    }
-    | member_definition {
-        $$ = $1;
-    }
+    | member_definition
     | KW_DO body {
-        $$ = Member::Do(context, $2);
+        $$ = Member::makeDo($2);
     }
-    | KW_INHERIT application_expr {
-        $$ = Member::Inherit(context, $2);
+    | KW_NEW access_opt constructor_parameters "=" constructor_body {
+        $$ = Member::constructor($3, $5, $2);
     }
-    | KW_INTERFACE type_expr {
-        $$ = Member::Interface(context, $2);
+    | KW_ABSTRACT abstract_member_opt access_opt IDENTIFIER ":" type_expr {
+        $$ = Member::abstract(takeText($4), $6, $3);
     }
-    | KW_INTERFACE type_expr KW_WITH OBLOCKBEGIN class_members OBLOCKEND {
-        $$ = Member::Interface(context, $2, $5);
-    }
-    | KW_NEW access_opt constructor_parameters OP_EQUAL_OR_EQUALS_SIGN constructor_body {
-        $$ = Member::Constructor(context, *$3, $5, $2);
-    }
-    | KW_ABSTRACT KW_MEMBER access_opt IDENTIFIER COLON type_expr signature_accessors_opt {
-        $$ = Member::Abstract(context, take_text($4), $6, $7, $3);
-    }
-    | KW_VAL binding_modifiers IDENTIFIER COLON type_expr {
-        $$ = Member::Field(context, take_text($3), $5, $2);
-    }
+;
+
+abstract_member_opt:
+    %empty
+    | KW_MEMBER
 ;
 
 constructor_body:
-    body {
-        $$ = $1;
-    }
+    body
     | body KW_THEN body {
-        $$ = Expression::SequencePair(context, $1, $3);
-    }
-;
-
-signature_accessors_opt:
-    %empty {
-        $$ = nullptr;
-    }
-    | KW_WITH signature_accessors {
-        $$ = $2;
-    }
-;
-
-signature_accessors:
-    accessor_name {
-        $$ = create_semantic_list<std::vector<std::string>>(context, {take_text($1)});
-    }
-    | signature_accessors COMMA accessor_name {
-        $1->push_back(take_text($3));
-        $$ = $1;
+        $$ = Expression::sequencePair($1, $3);
     }
 ;
 
@@ -1277,104 +908,19 @@ member_modifier:
     | KW_DEFAULT access_opt {
         $$ = $2 | Default;
     }
-    | KW_STATIC KW_MEMBER access_opt {
-        $$ = $3 | Static;
-    }
 ;
 
 member_name:
-    qualified_name {
-        $$ = $1;
-    }
-    | WILDCARD DOT IDENTIFIER {
+    qualified_name
+    | "_" "." IDENTIFIER {
         $$ = $3;
         $$->insert(0, "_.");
     }
 ;
 
 member_definition:
-    member_modifier member_name parameters_opt result_type_opt member_body {
-        $$ = Member::Method(context, take_text($2), *$3, $4, $5, $1);
-    }
-;
-
-member_body:
-    OP_EQUAL_OR_EQUALS_SIGN body {
-        $$ = member_body{$2, nullptr};
-    }
-    | KW_WITH accessor_list OBLOCKEND {
-        $$ = member_body{nullptr, $2};
-    }
-;
-
-accessor_list:
-    accessor {
-        $$ = create_semantic_list<member_list>(context, {$1});
-    }
-    | accessor_list KW_AND accessor {
-        $1->push_back($3);
-        $$ = $1;
-    }
-;
-
-accessor:
-    accessor_name parameters result_type_opt OP_EQUAL_OR_EQUALS_SIGN body {
-        $$ = Member::Method(context, take_text($1), *$2, $3, member_body{$5, nullptr});
-    }
-;
-
-accessor_name:
-    IDENTIFIER {
-        if (*$1 != "get" && *$1 != "set") {
-            delete $1;
-            yyerror("Property accessor must be named 'get' or 'set'");
-            YYERROR;
-        }
-        $$ = $1;
-    }
-;
-
-/* ----- внешние объявления ----- */
-
-/* Имя функции не является частью возвращаемого типа. */
-
-extern_declaration:
-    KW_EXTERN access_opt extern_type IDENTIFIER LPAREN extern_parameters_opt RPAREN {
-        $$ = Declaration::Extern(context, take_text($4), $3, *$6, $2);
-    }
-;
-
-extern_type:
-    atomic_type {
-        $$ = $1;
-    }
-    | extern_type LBRACKET RBRACKET {
-        $$ = TypeNode::Array(context, $1);
-    }
-;
-
-extern_parameters_opt:
-    %empty {
-        $$ = create_semantic_list<parameter_list>(context);
-    }
-    | extern_parameters {
-        $$ = $1;
-    }
-;
-
-extern_parameters:
-    extern_parameter {
-        $$ = create_semantic_list<parameter_list>(context, {$1});
-    }
-    | extern_parameters COMMA extern_parameter {
-        $1->push_back($3);
-        $$ = $1;
-    }
-;
-
-extern_parameter:
-    extern_type IDENTIFIER {
-        $$ = Parameter::Name(context, take_text($2), $1);
+    member_modifier member_name parameters_opt result_type_opt "=" body {
+        $$ = Member::method(takeText($2), $3, $4, $6, $1);
     }
 ;
 
@@ -1382,13 +928,11 @@ extern_parameter:
 
 void yyerror(const char* message)
 {
-    hasSyntaxErrors = true;
-    context.result.success = false;
-    program = nullptr;
-    context.result.root = nullptr;
-    if (std::string(message).find(" at line ") != std::string::npos)
-        fprintf(stderr, "SyntaxError: %s\n", message);
-    else
-        fprintf(stderr, "SyntaxError: %s at line %d, column %d\n", message, yylloc.first_line, yylloc.first_column);
-    context.result.diagnostics.push_back({message, yylloc.first_line});
+    if (yychar == RESERVED_WORD && yylval.text && std::string(message).compare(0, 12, "syntax error") == 0) {
+        const std::string reservedMessage = reservedWordMessage(*yylval.text);
+        reportSyntaxError(reservedMessage.c_str(), yylloc);
+
+        return;
+    }
+    reportSyntaxError(message, yylloc);
 }

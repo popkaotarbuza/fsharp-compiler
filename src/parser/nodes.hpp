@@ -7,8 +7,8 @@
 
 // Модификаторы и признаки синтаксических узлов
 enum NodeFlagType : unsigned {
-    Mutable = 1, Recursive = 2, Private = 4, Public = 8, Internal = 16,
-    Inline = 32, Static = 64, Override = 128, Default = 256, UseBang = 512,
+    Mutable = 1, Recursive = 2, Private = 4, Public = 8,
+    Override = 128, Default = 256,
     Parenthesized = 1024, Descending = 2048, Negative = 4096
 };
 
@@ -21,16 +21,14 @@ enum class NodeType {
 // Разновидности выражений F#
 enum class ExpressionType {
     Name, Literal, Unit, Application, MemberAccess, Index, Unary, Binary,
-    Assignment, Tuple, List, Array, Sequence, LocalBinding, Conditional,
+    Assignment, Tuple, Array, Sequence, LocalBinding, Conditional,
     Lambda, Match, Function, WhileLoop, ForRange, ForEach, TryWith,
-    TryFinally, Yield, ReturnValue, Select, Computation, InterpolatedString,
-    InterpolationText, InterpolationExpression, Annotation, DoExpression, Range,
-    NewExpression, TypeApplication
+    TryFinally, Annotation, DoExpression, Range, NewExpression
 };
 
 // Разновидности образцов сопоставления
 enum class PatternType {
-    Name, Literal, Wildcard, Unit, Application, Cons, Tuple, List
+    Name, Literal, Wildcard, Unit, Tuple
 };
 
 // Формы параметров функций и конструкторов
@@ -40,63 +38,66 @@ enum class ParameterType {
 
 // Разновидности синтаксических представлений типов
 enum class TypeKind {
-    Name, Application, Tuple, Function, Array, Alias, Record, UnionType,
-    ClassType, Delegate, NamedField, GenericApplication
+    Name, Tuple, Function, Array, EnumType, ClassType
 };
 
 // Разновидности объявлений программы
 enum class DeclarationType {
-    BindingGroup, ResourceBinding, Open, Module, NamespaceDeclaration, Type,
-    Exception, ExternDeclaration, Expression
+    BindingGroup, ResourceBinding, Type, Exception, Expression
 };
 
 // Разновидности членов определения типа
 enum class MemberType {
     BindingGroup, Method, AbstractMethod, Constructor, Inherit,
-    InterfaceImplementation, Field, DoExpression, UnionCase, EnumCase
+    DoExpression, EnumCase
 };
 
 // Виды унарных операций
 enum class UnaryOperation {
-    Negate, Positive, AssertValue, Lazy, Upcast, Downcast, Fixed
+    Negate, Positive
 };
 
 // Виды бинарных операций
 enum class BinaryOperation {
     BooleanOr, BooleanAnd, Equal, NotEqual, Less, LessEqual, Greater,
-    GreaterEqual, Cons, Add, Subtract, Multiply, Divide, Modulo
+    GreaterEqual, Add, Subtract, Multiply, Divide, Modulo
 };
 
 // Виды литеральных значений
 enum class LiteralType {
-    Integer, Floating, Decimal, String, Character, Boolean, Null, ByteString
+    Integer, Floating, Decimal, String, Character, Boolean
 };
 
-// Нужное поле выбирается по Expression::literal_kind.
-// Строки и числовые значения остаются обычными объектами, без ручного union.
+// Нужное поле выбирается по Expression::literalKind
+// Строки и числовые значения остаются обычными объектами, без ручного union
 struct LiteralValue {
     std::string text;
+    char character = 0;
     IntLiteral integer;
     FloatLiteral floating;
     DecimalLiteral decimal;
     bool boolean = false;
 };
 
-// Способы записи определения класса
-enum class ClassKind {
-    Implicit, ClassKeyword, StructKeyword, InterfaceKeyword
-};
-
 // Общая основа узлов с категорией и модификаторами
+// Узлы владеют своими потомками и не копируются
 struct Node {
-    // Устанавливает категорию узла
-    explicit Node(NodeType type) : category(type) {}
+public:
+    // Запрещает создание копии владеющего узла
+    Node(const Node&) = delete;
+
+    // Запрещает замену содержимого узла через копирование
+    Node& operator=(const Node&) = delete;
 
     // Обеспечивает удаление узла через указатель на общую основу
     virtual ~Node() = default;
 
     NodeType category;
     unsigned flags = 0;
+
+protected:
+    // Задаёт категорию узла при создании
+    explicit Node(NodeType type) : category(type) {}
 };
 
 // Предварительные объявления для дочерних ссылок и списков
@@ -111,599 +112,465 @@ struct MatchCase;
 struct Member;
 struct TypeDeclaration;
 
-using expression_list = std::vector<Expression*>;
-using pattern_list = std::vector<Pattern*>;
-using type_list = std::vector<TypeNode*>;
-using declaration_list = std::vector<Declaration*>;
-using binding_list = std::vector<Binding*>;
-using parameter_list = std::vector<Parameter*>;
-using match_case_list = std::vector<MatchCase*>;
-using member_list = std::vector<Member*>;
+// Списки узлов для грамматики и дерева
+using ExpressionList = std::vector<Expression*>;
+using PatternList = std::vector<Pattern*>;
+using TypeList = std::vector<TypeNode*>;
+using DeclarationList = std::vector<Declaration*>;
+using BindingList = std::vector<Binding*>;
+using ParameterList = std::vector<Parameter*>;
+using MatchCaseList = std::vector<MatchCase*>;
+using MemberList = std::vector<Member*>;
 
-struct parse_context;
-struct sequence_item;
-using sequence_list = std::vector<sequence_item>;
-struct member_body;
+template<class T>
+void deleteNodeList(std::vector<T*>* list)
+{
+    if (!list) return;
+
+    for (T* child : *list) delete child;
+    delete list;
+}
+
+// Временные значения правил последовательности
+struct SequenceItem;
+using SequenceList = std::vector<SequenceItem>;
+
 
 // Выражение с литеральными значениями и ссылками на составные части
+// Значения литералов копируются в узел, временные объекты удаляет вызывающая сторона
 struct Expression : Node {
-    // Фабрики регистрируют узлы в context.result и копируют переданные списки
-    // Значения литералов копируются в узел, временные объекты удаляет вызывающая сторона
-
+public:
     // Создаёт выражение с именем
-    static Expression* Id(parse_context&, std::string name);
-
-    // Создаёт имя с обращением к глобальному пространству
-    static Expression* GlobalId(parse_context&, std::string name);
+    static Expression* id(std::string name);
 
     // Создаёт целочисленный литерал
-    static Expression* IntVal(parse_context&, const IntLiteral& value);
+    static Expression* intVal(const IntLiteral& value);
 
     // Создаёт вещественный литерал
-    static Expression* FloatVal(parse_context&, const FloatLiteral& value);
+    static Expression* floatVal(const FloatLiteral& value);
 
     // Создаёт литерал decimal с точной записью числа
-    static Expression* DecimalVal(parse_context&, const DecimalLiteral& value);
+    static Expression* decimalVal(const DecimalLiteral& value);
 
     // Создаёт строковый литерал
-    static Expression* StringVal(parse_context&, const std::string& value, bool bytes = false);
+    static Expression* stringVal(const std::string& value);
 
     // Создаёт символьный литерал
-    static Expression* CharVal(parse_context&, const std::string& value);
+    static Expression* charVal(char value);
 
     // Создаёт логический литерал
-    static Expression* BoolVal(parse_context&, bool value);
-
-    // Создаёт значение null
-    static Expression* Null(parse_context&);
+    static Expression* boolVal(bool value);
 
     // Создаёт значение unit
-    static Expression* Unit(parse_context&);
+    static Expression* unit();
 
     // Создаёт унарную операцию
-    static Expression* UnOp(parse_context&, UnaryOperation, Expression* operand);
+    static Expression* unOp(UnaryOperation, Expression* operand);
 
     // Создаёт бинарную операцию
-    static Expression* BinOp(parse_context&, BinaryOperation, Expression* left, Expression* right);
+    static Expression* binOp(BinaryOperation, Expression* left, Expression* right);
 
     // Собирает диапазон и возвращает nullptr при лишней компоненте без скобок
-    static Expression* Range(parse_context&, Expression* left, Expression* right);
+    static Expression* range(Expression* left, Expression* right);
 
     // Создаёт присваивание
-    static Expression* Assign(parse_context&, Expression* target, Expression* value);
+    static Expression* assign(Expression* target, Expression* value);
 
     // Собирает кортеж с учётом явных скобок
-    static Expression* Tuple(parse_context&, Expression* left, Expression* right);
+    static Expression* tuple(Expression* left, Expression* right);
 
     // Добавляет аргумент каррированного применения
-    static Expression* Apply(parse_context&, Expression* function, Expression* argument);
+    static Expression* apply(Expression* function, Expression* argument);
 
     // Создаёт отдельный вызов с одним аргументом
-    static Expression* Call(parse_context&, Expression* function, Expression* argument);
-
-    // Явные аргументы типов сохраняются отдельно от аргументов значения.
-    static Expression* TypeApply(parse_context&, Expression* function, const type_list& types);
+    static Expression* call(Expression* function, Expression* argument);
 
     // Создаёт выражение вызова конструктора
-    static Expression* New(parse_context&, std::string name, Expression* argument);
-    static Expression* NewTyped(parse_context&, std::string name, const type_list& types, Expression* argument);
+    static Expression* makeNew(std::string name, Expression* argument);
 
     // Создаёт обращение к члену объекта
-    static Expression* MemberAccess(parse_context&, Expression* receiver, std::string name);
+    static Expression* memberAccess(Expression* receiver, std::string name);
 
     // Создаёт доступ к элементу по индексу
-    static Expression* Index(parse_context&, Expression* receiver, Expression* index);
+    static Expression* index(Expression* receiver, Expression* index);
 
     // Добавляет аннотацию типа к выражению
-    static Expression* Annotation(parse_context&, Expression* operand, TypeNode* type);
-
-    // Создаёт список выражений
-    static Expression* List(parse_context&, const expression_list& elements);
+    static Expression* annotation(Expression* operand, TypeNode* type);
 
     // Создаёт массив выражений
-    static Expression* Array(parse_context&, const expression_list& elements);
+    static Expression* array(ExpressionList* elements);
 
     // Собирает последовательность с областями локальных связываний
-    static Expression* Sequence(parse_context&, const sequence_list& prefix, Expression* last);
+    static Expression* sequence(SequenceList* prefix, Expression* last);
 
     // Соединяет два последовательных выражения
-    static Expression* SequencePair(parse_context&, Expression* first, Expression* rest);
+    static Expression* sequencePair(Expression* first, Expression* rest);
 
     // Создаёт область локального связывания
-    static Expression* LocalBinding(parse_context&, Declaration* binding, Expression* body);
+    static Expression* localBinding(Declaration* binding, Expression* body);
 
     // Создаёт выражение do
-    static Expression* Do(parse_context&, Expression* body);
+    static Expression* makeDo(Expression* body);
 
     // Создаёт условное выражение
-    static Expression* If(parse_context&, Expression* condition, Expression* then_expr, Expression* else_expr);
+    static Expression* makeIf(Expression* condition, Expression* thenExpr, Expression* elseExpr);
 
     // Создаёт анонимную функцию
-    static Expression* Lambda(parse_context&, const parameter_list&, Expression* body);
+    static Expression* lambda(ParameterList*, Expression* body);
 
     // Создаёт сопоставление выражения с образцами
-    static Expression* Match(parse_context&, Expression* scrutinee, const match_case_list&);
+    static Expression* match(Expression* scrutinee, MatchCaseList*);
 
     // Создаёт функцию с ветвями сопоставления
-    static Expression* Function(parse_context&, const match_case_list&);
+    static Expression* function(MatchCaseList*);
 
     // Создаёт цикл с предусловием
-    static Expression* While(parse_context&, Expression* condition, Expression* body);
+    static Expression* makeWhile(Expression* condition, Expression* body);
 
     // Создаёт цикл со счётчиком
-    static Expression* For(parse_context&, std::string name, Expression* start,
-        Expression* finish, Expression* body, unsigned flags = 0);
+    static Expression* makeFor(std::string name, Expression* start, Expression* finish, Expression* body, unsigned flags = 0);
 
     // Создаёт цикл перебора элементов
-    static Expression* ForEach(parse_context&, std::string name, Expression* source, Expression* body);
+    static Expression* forEach(Pattern* iteratorPattern, Expression* source, Expression* body);
 
     // Создаёт обработку исключений по образцам
-    static Expression* TryWith(parse_context&, Expression* body, const match_case_list&);
+    static Expression* tryWith(Expression* body, MatchCaseList*);
 
     // Создаёт выражение с завершающим действием
-    static Expression* TryFinally(parse_context&, Expression* body, Expression* finalizer);
+    static Expression* tryFinally(Expression* body, Expression* finalizer);
 
-    // Создаёт выдачу элемента вычислительного выражения
-    static Expression* Yield(parse_context&, Expression* value, bool bang = false);
+    // Удаляет дочерние выражения и связанные части дерева
+    ~Expression() override;
 
-    // Создаёт возврат значения вычислительного выражения
-    static Expression* Return(parse_context&, Expression* value, bool bang = false);
-
-    // Создаёт проекцию результата запроса
-    static Expression* Select(parse_context&, Expression* value);
-
-    // Создаёт вычислительное выражение с именем построителя
-    static Expression* Computation(parse_context&, std::string name, Expression* body);
-
-    // Устанавливает разновидность выражения
-    explicit Expression(ExpressionType t) : Node(NodeType::Expression), type(t) {}
-
+    // Вид выражения и имя, если оно есть
     ExpressionType type;
-    std::string name;
+    std::string nameText;
 
-    LiteralType literal_kind = LiteralType::Null;
-    LiteralValue literal;
+    // Вид и значение литерала
+    LiteralType literalKind = LiteralType::Integer;
+    LiteralValue literalData;
 
-    UnaryOperation unary_operation = UnaryOperation::Positive;
-    BinaryOperation binary_operation = BinaryOperation::Add;
+    // Операции и их операнды
+    UnaryOperation unaryOp = UnaryOperation::Positive;
+    BinaryOperation binaryOp = BinaryOperation::Add;
     Expression* operand = nullptr;
     Expression* left = nullptr;
     Expression* right = nullptr;
 
-    Expression* function = nullptr;
+    // Вызов, обращение к члену и индексация
+    Expression* callee = nullptr;
     Expression* receiver = nullptr;
-    Expression* index = nullptr;
-    expression_list arguments;
-    type_list type_arguments;
-    bool has_type_arguments = false; // Для new C< >() отличает явный пустой список.
-    expression_list elements;
+    Expression* indexExpr = nullptr;
+    ExpressionList arguments;
 
+    // Элементы массива, кортежа или последовательности
+    ExpressionList elements;
+
+    // Условие, ветви и тело составного выражения
     Expression* condition = nullptr;
-    Expression* then_expr = nullptr;
-    Expression* else_expr = nullptr;
+    Expression* thenExpr = nullptr;
+    Expression* elseExpr = nullptr;
     Expression* body = nullptr;
 
+    // Границы диапазона, образец и источник перебора
     Expression* start = nullptr;
-    Expression* step = nullptr;
     Expression* finish = nullptr;
+    Pattern* iteratorPattern = nullptr;
     Expression* source = nullptr;
 
+    // Завершающее действие
     Expression* finalizer = nullptr;
+
+    // Проверяемое выражение при сопоставлении
     Expression* scrutinee = nullptr;
-    TypeNode* annotation_type = nullptr;
-    Declaration* binding = nullptr;
-    parameter_list parameters;
-    match_case_list cases;
-    bool bang = false;
+
+    // Аннотация типа, локальное объявление и параметры функции
+    TypeNode* annotationType = nullptr;
+    Declaration* localDeclaration = nullptr;
+    ParameterList parameters;
+
+    // Ветви сопоставления
+    MatchCaseList cases;
+
+private:
+    // Задаёт вид выражения для порождающих методов
+    explicit Expression(ExpressionType t) : Node(NodeType::Expression), type(t) {}
 };
 
 // Образец для сопоставления со значением
 struct Pattern : Node {
-    // Создаёт именованный образец
-    static Pattern* Id(parse_context&, std::string name);
+public:
+    // Создаёт именованный образец с необязательной аннотацией
+    static Pattern* id(std::string name, TypeNode* annotationType = nullptr);
 
     // Создаёт образец литерального значения
-    static Pattern* Literal(parse_context&, Expression* literal);
+    static Pattern* literal(Expression* literal);
 
     // Создаёт образец любого значения
-    static Pattern* Wildcard(parse_context&);
+    static Pattern* wildcard();
 
     // Создаёт образец unit
-    static Pattern* Unit(parse_context&);
-
-    // Добавляет аргумент образца конструктора
-    static Pattern* Apply(parse_context&, Pattern* constructor, Pattern* argument);
-
-    // Создаёт образец головы и хвоста списка
-    static Pattern* Cons(parse_context&, Pattern* head, Pattern* tail);
+    static Pattern* unit();
 
     // Собирает кортеж образцов
-    static Pattern* Tuple(parse_context&, Pattern* left, Pattern* right);
+    static Pattern* tuple(Pattern* left, Pattern* right);
 
-    // Создаёт списочный образец
-    static Pattern* List(parse_context&, const pattern_list&);
-
-    // Устанавливает разновидность образца
-    explicit Pattern(PatternType t) : Node(NodeType::Pattern), type(t) {}
+    // Удаляет литерал, тип или элементы кортежа, принадлежащие образцу
+    ~Pattern() override;
 
     PatternType type;
-    std::string name;
-    Expression* literal = nullptr;
+    std::string nameText;
 
-    Pattern* head = nullptr;
-    Pattern* tail = nullptr;
-    Pattern* constructor = nullptr;
-    pattern_list arguments;
-    pattern_list elements;
+    Expression* literalData = nullptr;
+    TypeNode* annotationType = nullptr;
+
+    PatternList elements;
+
+private:
+    // Задаёт вид образца для порождающих методов
+    explicit Pattern(PatternType t) : Node(NodeType::Pattern), type(t) {}
 };
 
 // Параметр функции или конструктора с необязательным типом
 struct Parameter : Node {
+public:
     // Создаёт именованный параметр
-    static Parameter* Name(parse_context&, std::string name, TypeNode* type = nullptr);
+    static Parameter* name(std::string name, TypeNode* type = nullptr);
 
     // Создаёт неиспользуемый параметр
-    static Parameter* Wildcard(parse_context&);
+    static Parameter* wildcard();
 
     // Создаёт параметр unit
-    static Parameter* Unit(parse_context&);
+    static Parameter* unit();
 
     // Собирает кортеж параметров
-    static Parameter* Tuple(parse_context&, Parameter* left, Parameter* right);
+    static Parameter* tuple(Parameter* left, Parameter* right);
 
-    // Устанавливает форму параметра
-    explicit Parameter(ParameterType t = ParameterType::Name) : Node(NodeType::Parameter), type(t) {}
+    // Удаляет аннотацию типа и вложенные параметры
+    ~Parameter() override;
 
     ParameterType type;
-    std::string name;
-    TypeNode* annotation_type = nullptr;
-    parameter_list elements;
+    std::string nameText;
+
+    TypeNode* annotationType = nullptr;
+    ParameterList elements;
+
+private:
+    // Задаёт вид параметра, по умолчанию именованный
+    explicit Parameter(ParameterType t = ParameterType::Name) : Node(NodeType::Parameter), type(t) {}
 };
 
 // Синтаксическое представление имени или определения типа
 struct TypeNode : Node {
+public:
     // Создаёт имя типа
-    static TypeNode* Name(parse_context&, std::string name);
-
-    // Создаёт применение конструктора типа
-    static TypeNode* Apply(parse_context&, std::string name, TypeNode* element_type);
-    // Префиксная форма C<T1, T2>; прежняя postfix-форма int list сохраняется.
-    static TypeNode* GenericApply(parse_context&, TypeNode* constructor, const type_list& arguments);
+    static TypeNode* name(std::string name);
 
     // Создаёт тип массива
-    static TypeNode* Array(parse_context&, TypeNode* element_type);
+    static TypeNode* array(TypeNode* elementType);
 
     // Создаёт тип функции
-    static TypeNode* Function(parse_context&, TypeNode* domain, TypeNode* codomain);
+    static TypeNode* function(TypeNode* domain, TypeNode* codomain);
 
     // Собирает кортежный тип
-    static TypeNode* Tuple(parse_context&, TypeNode* left, TypeNode* right);
+    static TypeNode* tuple(TypeNode* left, TypeNode* right);
 
-    // Создаёт определение псевдонима типа
-    static TypeNode* Alias(parse_context&, TypeNode* definition);
+    // Создаёт определение перечисления
+    static TypeNode* makeEnum(MemberList* cases);
 
-    // Создаёт определение записи
-    static TypeNode* Record(parse_context&, const member_list& fields);
+    // Создаёт определение класса со списком его членов
+    static TypeNode* makeClass(MemberList*);
 
-    // Создаёт определение объединения
-    static TypeNode* Union(parse_context&, const member_list& cases);
-
-    // Создаёт определение класса, структуры или интерфейса
-    static TypeNode* Class(parse_context&, const member_list&, ClassKind kind = ClassKind::Implicit);
-
-    // Создаёт определение делегата
-    static TypeNode* Delegate(parse_context&, TypeNode* definition);
-
-    // Создаёт именованное поле варианта объединения
-    static TypeNode* NamedField(parse_context&, std::string name, TypeNode* type);
-
-    // Устанавливает разновидность представления типа
-    explicit TypeNode(TypeKind t) : Node(NodeType::Type), type(t) {}
+    // Удаляет дочерние типы, варианты перечисления и члены класса
+    ~TypeNode() override;
 
     TypeKind type;
-    std::string name;
+    std::string nameText;
 
-    TypeNode* element_type = nullptr;
+    // Составные части массива, функции и кортежа
+    TypeNode* elementType = nullptr;
     TypeNode* domain = nullptr;
     TypeNode* codomain = nullptr;
-    TypeNode* definition = nullptr;
-    type_list elements;
+    TypeList elements;
 
-    member_list fields;
-    member_list union_cases;
-    member_list members;
-    ClassKind class_kind = ClassKind::Implicit;
+    // Элементы определения перечисления или класса
+    MemberList enumCases;
+    MemberList members;
+
+private:
+    // Задаёт вид типа для порождающих методов
+    explicit TypeNode(TypeKind t) : Node(NodeType::Type), type(t) {}
 };
 
 // Связывание имени с выражением или функцией
 struct Binding : Node {
+public:
     // Создаёт связывание с параметрами и телом
-    static Binding* Create(parse_context&, std::string name, const parameter_list&,
-        TypeNode* result_type, Expression* body, unsigned flags = 0);
+    static Binding* create(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags = 0);
 
-    // Устанавливает категорию связывания
-    Binding() : Node(NodeType::Binding) {}
+    // Удаляет параметры, тип результата и тело связывания
+    ~Binding() override;
 
-    std::string name;
-    parameter_list parameters;
-    TypeNode* result_type = nullptr;
+    std::string nameText;
+    ParameterList parameters;
+    TypeNode* resultType = nullptr;
     Expression* body = nullptr;
+
+private:
+    // Создаёт пустой узел связывания для порождающего метода
+    Binding() : Node(NodeType::Binding) {}
 };
 
 // Объявление верхнего уровня или локальной области
 struct Declaration : Node {
+public:
     // Создаёт связывание ресурса
-    static Declaration* Resource(parse_context&, std::string name,
-        TypeNode* type, Expression* body, unsigned flags = 0);
-
-    // Создаёт открытие пространства имён или модуля
-    static Declaration* Open(parse_context&, std::string name);
-
-    // Создаёт объявление модуля
-    static Declaration* Module(parse_context&, std::string name,
-        const declaration_list* declarations = nullptr, unsigned flags = 0);
-
-    // Создаёт объявление пространства имён
-    static Declaration* Namespace(parse_context&, std::string name);
+    static Declaration* resource(std::string name, TypeNode* type, Expression* body, unsigned flags = 0);
 
     // Создаёт объявление исключения
-    static Declaration* Exception(parse_context&, std::string name, TypeNode* type = nullptr);
-
-    // Создаёт объявление внешней функции
-    static Declaration* Extern(parse_context&, std::string name,
-        TypeNode* result_type, const parameter_list&, unsigned flags = 0);
+    static Declaration* exception(std::string name);
 
     // Представляет выражение в позиции объявления
-    static Declaration* ExpressionDecl(parse_context&, Expression* body);
+    static Declaration* expressionDecl(Expression* body);
 
-    // Устанавливает разновидность объявления
-    explicit Declaration(DeclarationType t) : Node(NodeType::Declaration), type(t) {}
+    // Удаляет аннотацию типа и выражение объявления
+    ~Declaration() override;
 
     DeclarationType type;
-    std::string name;
-    TypeNode* annotation_type = nullptr;
+    std::string nameText;
+
+    TypeNode* annotationType = nullptr;
     Expression* body = nullptr;
 
-    declaration_list declarations;
-    bool has_declarations = false;
-    parameter_list parameters;
+protected:
+    // Задаёт вид объявления, в том числе для производных узлов
+    explicit Declaration(DeclarationType t) : Node(NodeType::Declaration), type(t) {}
 };
 
 // Группа связываний let с общим признаком рекурсивности
 struct BindingGroup : Declaration {
+public:
     // Создаёт группу связываний
-    static BindingGroup* Create(parse_context&, const binding_list&, unsigned flags = 0);
+    static BindingGroup* create(BindingList*, unsigned flags = 0);
 
-    // Устанавливает категорию группы связываний
+    // Удаляет все связывания группы
+    ~BindingGroup() override;
+
+    BindingList bindings;
+
+private:
+    // Назначает группе связываний отдельную категорию узла
     BindingGroup() : Declaration(DeclarationType::BindingGroup) {
         category = NodeType::BindingGroup;
     }
-
-    binding_list bindings;
 };
 
 // Объявление типа с параметрами конструктора и определением
 struct TypeDeclaration : Declaration {
+public:
     // Создаёт объявление типа
-    static TypeDeclaration* Create(parse_context&, std::string name,
-        const parameter_list*, std::string self_name, TypeNode* definition, unsigned flags = 0);
+    static TypeDeclaration* create(std::string name, ParameterList*, TypeNode* definition, unsigned flags = 0);
 
-    // Устанавливает категорию объявления типа
+    // Удаляет определение типа и параметры первичного конструктора
+    ~TypeDeclaration() override;
+
+    // Отличаем пустой список параметров от отсутствия конструктора
+    ParameterList constructorParameters;
+    bool hasConstructor = false;
+
+    TypeNode* definition = nullptr;
+
+private:
+    // Назначает объявлению типа отдельную категорию узла
     TypeDeclaration() : Declaration(DeclarationType::Type) {
         category = NodeType::TypeDeclaration;
     }
-
-    std::string self_name;
-    parameter_list constructor_parameters;
-    bool has_constructor = false;
-    TypeNode* definition = nullptr;
 };
 
 // Член класса или вариант определения типа
 struct Member : Node {
-    // Создаёт поле с аннотацией типа
-    static Member* Field(parse_context&, std::string name, TypeNode* type, unsigned flags = 0);
-
-    // Создаёт вариант объединения
-    static Member* UnionCase(parse_context&, std::string name, TypeNode* payload = nullptr);
-
+public:
     // Создаёт вариант перечисления с целочисленным значением
-    static Member* EnumCase(parse_context&, std::string name, const IntLiteral& literal, bool negative = false);
+    static Member* enumCase(std::string name, const IntLiteral& literal, bool negative = false);
 
     // Представляет группу связываний в классе
-    static Member* Bindings(parse_context&, BindingGroup* bindings);
+    static Member* bindings(BindingGroup* bindings);
 
     // Создаёт действие инициализации класса
-    static Member* Do(parse_context&, Expression* body);
+    static Member* makeDo(Expression* body);
 
     // Создаёт вызов конструктора базового класса
-    static Member* Inherit(parse_context&, Expression* base_constructor);
-
-    // Создаёт объявление реализации интерфейса
-    static Member* Interface(parse_context&, TypeNode* type, const member_list* members = nullptr);
+    static Member* inherit(Expression* baseConstructor);
 
     // Создаёт дополнительный конструктор
-    static Member* Constructor(parse_context&, const parameter_list&, Expression* body, unsigned flags = 0);
+    static Member* constructor(ParameterList*, Expression* body, unsigned flags = 0);
 
     // Создаёт абстрактный член с сигнатурой
-    static Member* Abstract(parse_context&, std::string name, TypeNode* type,
-        const std::vector<std::string>* accessors, unsigned flags = 0);
+    static Member* abstract(std::string name, TypeNode* type, unsigned flags = 0);
 
     // Создаёт метод или свойство с телом
-    static Member* Method(parse_context&, std::string name, const parameter_list&,
-        TypeNode* result_type, member_body body, unsigned flags = 0);
+    static Member* method(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags = 0);
 
-    // Устанавливает разновидность члена
-    explicit Member(MemberType t) : Node(NodeType::Member), type(t) {}
+    // Удаляет параметры, тело и связывания
+    ~Member() override;
 
     MemberType type;
-    std::string name;
-    parameter_list parameters;
-    TypeNode* result_type = nullptr;
+    std::string nameText;
+
+    ParameterList parameters;
+    TypeNode* resultType = nullptr;
+
     Expression* body = nullptr;
-    BindingGroup* bindings = nullptr;
+    BindingGroup* bindingGroupNode = nullptr;
 
-    member_list members;
-    bool has_members = false;
-
-    member_list accessors;
-    bool has_accessors = false;
-
-    std::vector<std::string> signature_accessors;
-    bool has_signature_accessors = false;
+private:
+    // Задаёт вид члена для порождающих методов
+    explicit Member(MemberType t) : Node(NodeType::Member), type(t) {}
 };
 
 // Ветвь сопоставления с образцом, условием и телом
 struct MatchCase : Node {
+public:
     // Создаёт ветвь сопоставления
-    static MatchCase* Create(parse_context&, Pattern* pattern, Expression* guard, Expression* body);
+    static MatchCase* create(Pattern* pattern, Expression* guard, Expression* body);
 
-    // Устанавливает категорию ветви
-    MatchCase() : Node(NodeType::MatchCase) {}
+    // Удаляет образец, дополнительное условие и тело ветви
+    ~MatchCase() override;
 
-    Pattern* pattern = nullptr;
+    Pattern* patternNode = nullptr;
     Expression* guard = nullptr;
     Expression* body = nullptr;
+
+private:
+    // Создаёт пустую ветвь для порождающего метода
+    MatchCase() : Node(NodeType::MatchCase) {}
 };
 
 // Корень AST со списком объявлений программы
 struct Program : Node {
+public:
     // Создаёт корень программы
-    static Program* Create(parse_context&, const declaration_list&);
+    static Program* create(DeclarationList*);
 
-    // Устанавливает категорию программы
+    // Удаляет объявления верхнего уровня вместе с их деревьями
+    ~Program() override;
+
+    DeclarationList declarations;
+
+private:
+    // Создаёт пустой корень для порождающего метода
     Program() : Node(NodeType::Program) {}
-
-    declaration_list declarations;
 };
 
-// Сообщение об ошибке с номером строки
-struct diagnostic {
+// Сообщение об ошибке с номером строки и столбца
+struct Error {
     std::string message;
     int line = 1;
-};
-
-// Результат разбора и единственный владелец узлов AST
-struct parse_result {
-    std::vector<Node*> nodes;
-    Program* root = nullptr;
-    std::vector<diagnostic> diagnostics;
-    bool success = false;
-
-    // Создаёт пустой результат
-    parse_result() = default;
-
-    // Запрещает копирование владельца узлов
-    parse_result(const parse_result&) = delete;
-
-    // Запрещает копирующее присваивание владельца
-    parse_result& operator=(const parse_result&) = delete;
-
-    // Освобождает принадлежащие результату узлы
-    ~parse_result() { Reset(); }
-
-    // Переносит владение узлами без изменения их адресов
-    parse_result(parse_result&& other)
-        : nodes(other.nodes), diagnostics(other.diagnostics) {
-        other.nodes.clear();
-        other.diagnostics.clear();
-
-        root = other.root;
-        success = other.success;
-        other.root = nullptr;
-        other.success = false;
-    }
-
-    // Освобождает прежние узлы и принимает другой результат
-    parse_result& operator=(parse_result&& other) {
-        if (this != &other) {
-            Reset();
-
-            diagnostics = other.diagnostics;
-            nodes = other.nodes;
-            other.nodes.clear();
-            other.diagnostics.clear();
-
-            root = other.root;
-            success = other.success;
-            other.root = nullptr;
-            other.success = false;
-        }
-
-        return *this;
-    }
-
-    // Принимает созданный узел во владение
-    void Add(Node* value) {
-        try {
-            nodes.push_back(value);
-        } catch (...) {
-            delete value;
-            throw;
-        }
-    }
-
-    // Удаляет узлы и очищает состояние результата
-    void Reset() {
-        for (Node* value : nodes) delete value;
-
-        nodes.clear();
-        root = nullptr;
-        diagnostics.clear();
-        success = false;
-    }
-};
-
-// Общая основа временных списков семантических значений
-struct semantic_list {
-    // Обеспечивает удаление конкретного списка через общую основу
-    virtual ~semantic_list() = default;
-};
-
-// Хранилище типизированного временного списка
-template<class T> struct semantic_list_storage : semantic_list {
-    T value;
-};
-
-// Контекст разбора с результатом и временными списками
-struct parse_context {
-    parse_result result;
-    std::vector<semantic_list*> lists;
-
-    // Создаёт пустой контекст
-    parse_context() = default;
-
-    // Запрещает копирование владельца временных списков
-    parse_context(const parse_context&) = delete;
-
-    // Запрещает копирующее присваивание контекста
-    parse_context& operator=(const parse_context&) = delete;
-
-    // Освобождает временные списки перед уничтожением результата
-    ~parse_context() { ClearLists(); }
-
-    // Удаляет временные списки без удаления узлов AST
-    void ClearLists() {
-        for (semantic_list* list : lists) delete list;
-
-        lists.clear();
-    }
-
-    // Освобождает данные перед следующим разбором
-    void Reset() {
-        ClearLists();
-        result.Reset();
-    }
+    int column = 1;
 };
 
 // Элемент последовательности выражений и локальных связываний
-struct sequence_item {
-    Expression* expression = nullptr;
-    Declaration* binding = nullptr;
-};
-
-// Временное представление тела метода или свойства
-struct member_body {
-    Expression* expression;
-    member_list* accessors;
+struct SequenceItem {
+    Expression* expr;
+    Declaration* localDeclaration;
 };

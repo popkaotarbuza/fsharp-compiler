@@ -41,6 +41,9 @@
     <ClInclude Include="lexer.hpp">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
+    <ClInclude Include="layout.hpp">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
     <ClInclude Include="layout_context.hpp">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>

@@ -49,9 +49,6 @@
     <ClInclude Include="ast_output.hpp">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
-    <ClInclude Include="grammar_handler.hpp">
-      <Filter>Файлы заголовков</Filter>
-    </ClInclude>
     <ClInclude Include="nodes.hpp">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>

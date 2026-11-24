@@ -165,7 +165,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="grammar.tab.h" />
-    <ClInclude Include="grammar_handler.hpp" />
     <ClInclude Include="ast_output.hpp" />
     <ClInclude Include="nodes.hpp" />
   </ItemGroup>

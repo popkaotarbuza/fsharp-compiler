@@ -2,50 +2,70 @@
 
 #include <vector>
 
-// Контексты языка и состояния автомата — разные сущности (§15.1.5–15.1.6).
+// ----- Общие границы контекстов -----
+
+// Вид контекста определяет обработчик вершины стека
 enum class ContextKind {
-    SeqBlock, Let, If, Then, Else, Fun, Function, Match, MatchClauses,
-    For, While, Do, Try, Type, Member, Paren, Vanilla, WithAugment, Module
+    Sequence, Expression, Binding, If, Fun, Match, MatchClauses,
+    Loop, Try, Delimiter, Type
 };
 
 using Stops = std::vector<int>;
+
+// Отступ и токены, на которых заканчивается вложенная конструкция
 struct Boundary {
     int column;
-    Stops stops;
-    bool applications = true; // false только в заголовках и образцах
+    Stops stopTokens;
+    bool allowAdjacentCall = true; // В заголовках и образцах не вставляем $app
 };
 
+// ----- Последовательности, выражения и связывания -----
+
 enum class SequencePhase { Start, NextItem, ReadingItem, AfterItem, ExplicitInBody, Complete };
-enum class SequenceDomain { Declarations, Expressions };
+enum class SequenceDomain { Program, ClassMembers, Expressions };
 enum class SequenceSeparator { None, Expression, Binding };
+enum class BodyLabel { Plain, Then, Else, Loop };
+
+// Список объявлений или выражений с собственным отступом и разделителями
 struct SequenceContext {
     Boundary boundary;
     SequencePhase phase = SequencePhase::Start;
     SequenceDomain domain = SequenceDomain::Expressions;
     SequenceSeparator separator = SequenceSeparator::None;
+
     int parentColumn = 0;
-    bool wrapped = false; // Только SeqBlock, представленный $begin/$end в грамматике
-    bool endOnly = false; // $begin уже выдан контекстом явного типа
+    int bindingColumn = 0;
+    bool emitBlockMarkers = false; // Для тела выдаём $begin и $end
     bool startsOnNewLine = false;
-    ContextKind owner = ContextKind::SeqBlock;
+    BodyLabel label = BodyLabel::Plain; // Пометка только для трассировки
 };
 
 enum class ExpressionPhase { Reading, AwaitingChild, AssignmentRight };
-struct VanillaContext {
+
+// Чтение выражения и ожидание вложенной конструкции
+struct ExpressionContext {
     Boundary boundary;
     ExpressionPhase phase = ExpressionPhase::Reading;
 };
 
-enum class BindingPhase { Header, EqualsOrWith, Body, AfterBody, AndHeader, AndEquals, AndBody,
-                          ConstructorThenBody, Complete };
+enum class BindingPhase {
+    Header, Equals, Body, AfterBody, AndHeader, AndEquals, AndBody,
+    ConstructorThenBody, Complete
+};
 enum class BindingKind { Value, Resource, Member, AbstractMember, Constructor };
+
+// Заголовок и тело связывания, члена класса или конструктора
 struct BindingContext {
     Boundary boundary;
     BindingKind kind;
     BindingPhase phase = BindingPhase::Header;
 };
 
+// ----- Ветвления, функции, циклы и обработка исключений -----
+
 enum class IfPhase { Condition, Then, ThenBody, ElseOrEnd, ElseBody, Complete };
+
+// Условие и ветви с учётом позиции ключевого слова
 struct IfContext {
     Boundary boundary;
     int keywordColumn;
@@ -53,14 +73,25 @@ struct IfContext {
 };
 
 enum class FunPhase { Parameters, Arrow, Body, Complete };
-struct FunContext { Boundary boundary; FunPhase phase = FunPhase::Parameters; };
+
+// Параметры и тело анонимной функции
+struct FunContext {
+    Boundary boundary;
+    FunPhase phase = FunPhase::Parameters;
+};
+
 enum class MatchPhase { Scrutinee, With, Clauses, Complete };
+
+// Переход к ветвям сопоставления в match или function
 struct MatchContext {
     Boundary boundary;
     MatchPhase phase = MatchPhase::Scrutinee;
-    ContextKind kind = ContextKind::Match;
+    bool isFunction = false;
 };
+
 enum class ClausePhase { Start, Bar, Pattern, GuardOrArrow, Guard, Arrow, Body, Next, Complete };
+
+// Список ветвей с общим отступом и необязательным условием when
 struct MatchClausesContext {
     Boundary boundary;
     ClausePhase phase = ClausePhase::Start;
@@ -69,75 +100,90 @@ struct MatchClausesContext {
 };
 
 enum class LoopPhase { Header, Do, Body, Done };
-struct LoopContext { Boundary boundary; ContextKind kind; LoopPhase phase = LoopPhase::Header; };
-enum class TryPhase { Body, HandlerKeyword, Clauses, FinallyBody, Done };
-struct TryContext { Boundary boundary; TryPhase phase = TryPhase::Body; };
 
-enum class ParenPhase { Open, Body, Element, AfterElement, NextElement, Close };
-enum class ParenContent { Header, Expressions, Collection, Computation, ExplicitBlock };
-struct ParenContext {
+// Заголовок и тело цикла for или while
+struct LoopContext {
+    Boundary boundary;
+    bool isFor;
+    LoopPhase phase = LoopPhase::Header;
+};
+
+enum class TryPhase { Body, HandlerKeyword, Clauses, FinallyBody, Done };
+
+// Защищённое тело и продолжение with или finally
+struct TryContext {
+    Boundary boundary;
+    TryPhase phase = TryPhase::Body;
+};
+
+// ----- Скобки и определения типов -----
+
+enum class DelimiterPhase { Open, Body, Element, AfterElement, NextElement, Close };
+enum class DelimiterContent { Header, Expressions, Collection };
+
+// Содержимое между открывающим и закрывающим токенами
+struct DelimiterContext {
     Boundary boundary;
     int opening;
     int closing;
-    ParenContent content;
-    ParenPhase phase = ParenPhase::Open;
+    DelimiterContent content;
+
+    DelimiterPhase phase = DelimiterPhase::Open;
     int elementColumn = 0;
 };
 
 enum class TypePhase { Header, Equals, ChooseBody, Body, End, Complete };
+
+// Заголовок типа и выбор формы его определения после знака равенства
 struct TypeContext {
     Boundary boundary;
-    ContextKind kind;
     TypePhase phase = TypePhase::Header;
     bool bodyOnNewLine = false;
-    int explicitEnd = 0;
 };
 
-enum class AccessorPhase { Start, Header, Equals, Body, Next, Complete };
-struct AccessorContext { Boundary boundary; AccessorPhase phase = AccessorPhase::Start; };
-enum class AugmentPhase { Header, With, Body, Complete };
-struct AugmentContext { Boundary boundary; AugmentPhase phase = AugmentPhase::Header; };
+// ----- Запись стека контекстов -----
 
-enum class MemberForm { Definition, Accessors };
-
-// kind выбирает данные активного контекста. У каждой конструкции свои поля
-// и именованные состояния; остальные группы данных не используются.
-// Отдельные обычные структуры проще ручного union со строками и векторами.
-struct Context {
-    ContextKind kind;
-    MemberForm memberForm = MemberForm::Definition; // Только для Member
-
+// Хранит состояния обработчиков, из которых используется только выбранное по виду
+class Context {
+public:
     SequenceContext sequence{};
-    VanillaContext vanilla{};
+    ExpressionContext expression{};
     BindingContext binding{};
+
     IfContext conditional{};
     FunContext functionBody{};
     MatchContext matching{};
     MatchClausesContext clauses{};
     LoopContext loop{};
     TryContext exceptionHandling{};
-    ParenContext parentheses{};
+
+    DelimiterContext delimiter{};
     TypeContext type{};
-    AccessorContext accessors{};
-    AugmentContext augmentation{};
 
-    Context(const SequenceContext& value) : kind(ContextKind::SeqBlock), sequence(value) {}
-    Context(const VanillaContext& value) : kind(ContextKind::Vanilla), vanilla(value) {}
-    Context(const BindingContext& value)
-        : kind(value.kind == BindingKind::Value || value.kind == BindingKind::Resource
-            ? ContextKind::Let : ContextKind::Member), binding(value) {}
-    Context(const IfContext& value) : kind(ContextKind::If), conditional(value) {}
-    Context(const FunContext& value) : kind(ContextKind::Fun), functionBody(value) {}
-    Context(const MatchContext& value) : kind(value.kind), matching(value) {}
-    Context(const MatchClausesContext& value) : kind(ContextKind::MatchClauses), clauses(value) {}
-    Context(const LoopContext& value) : kind(value.kind), loop(value) {}
-    Context(const TryContext& value) : kind(ContextKind::Try), exceptionHandling(value) {}
-    Context(const ParenContext& value) : kind(ContextKind::Paren), parentheses(value) {}
-    Context(const TypeContext& value) : kind(value.kind), type(value) {}
-    Context(const AccessorContext& value)
-        : kind(ContextKind::Member), memberForm(MemberForm::Accessors), accessors(value) {}
-    Context(const AugmentContext& value) : kind(ContextKind::WithAugment), augmentation(value) {}
+    // Записывают начальное состояние выбранного обработчика и его вид
+    explicit Context(const SequenceContext& value);
+    explicit Context(const ExpressionContext& value);
+    explicit Context(const BindingContext& value);
+
+    explicit Context(const IfContext& value);
+    explicit Context(const FunContext& value);
+    explicit Context(const MatchContext& value);
+    explicit Context(const MatchClausesContext& value);
+    explicit Context(const LoopContext& value);
+    explicit Context(const TryContext& value);
+
+    explicit Context(const DelimiterContext& value);
+    explicit Context(const TypeContext& value);
+
+    // Возвращает вид, по которому фильтр выбирает обработчик
+    ContextKind kind() const;
+
+    // Возвращает имя конструкции для трассировки
+    const char* traceName() const;
+
+    // Возвращает граничный отступ активного контекста
+    int boundaryColumn() const;
+
+private:
+    ContextKind contextKind;
 };
-
-const char* context_name(const Context& context);
-const Boundary& context_boundary(const Context& context);

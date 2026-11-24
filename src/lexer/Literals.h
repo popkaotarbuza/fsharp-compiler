@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 // Разрядности и специальные виды целочисленных литералов
@@ -14,33 +15,30 @@ enum class IntType {
 
 // Значение целого литерала с типом и признаком беззнаковости
 struct IntLiteral {
-    unsigned long long value = 0;
+    std::int32_t value = 0;
     IntType type = IntType::Int32;
     bool isUnsigned = false;
 
     std::string bigDigits;
+    bool requiresUnaryMinus = false; // Десятичная величина 2147483648 до проверки знака
 };
 
-// Машинная точность вещественного литерала
 enum class FloatType {
     Float32,
     Float64
 };
 
-// Значение вещественного литерала выбранной точности
 struct FloatLiteral {
     FloatType type = FloatType::Float64;
     float singleValue = 0;
     double doubleValue = 0;
 };
 
-// Точная десятичная запись литерала decimal
 struct DecimalLiteral {
     std::string text;
 };
 
-// Возвращает канонический суффикс целочисленного литерала
-inline const char* int_suffix(const IntLiteral& literal)
+inline const char* intSuffix(const IntLiteral& literal)
 {
     switch (literal.type) {
         case IntType::Int8:         return literal.isUnsigned ? "uy" : "y";

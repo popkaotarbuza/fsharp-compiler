@@ -2,32 +2,30 @@
 %option noyywrap
 %option never-interactive
 %option nounistd
-%option yylineno
 
 %x MULTILINE_COMMENT
 %x COMMENT_STRING
 %x STRING
+%x CHARACTER
 %x INTERPOLATED_STRING
 %s INTERPOLATION_EXPR
 
 DIGIT           [0-9]
 HEX_DIGIT       [0-9A-Fa-f]
-DECIMAL_DIGITS  {DIGIT}(_?{DIGIT})*
-HEX_DIGITS      {HEX_DIGIT}(_?{HEX_DIGIT})*
-OCT_DIGITS      [0-7](_?[0-7])*
-BIN_DIGITS      [01](_?[01])*
+DECIMAL_DIGITS  {DIGIT}(_*{DIGIT})*
+HEX_DIGITS      {HEX_DIGIT}(_*{HEX_DIGIT})*
+OCT_DIGITS      [0-7](_*[0-7])*
+BIN_DIGITS      [01](_*[01])*
 EXPONENT        [eE][+-]?{DECIMAL_DIGITS}
-INTEGER_SUFFIX  (uy|us|ul|uL|UL|un|y|s|l|u|n|L|I)
-INTEGER         (0[xX]{HEX_DIGITS}|0[oO]{OCT_DIGITS}|0[bB]{BIN_DIGITS}|{DECIMAL_DIGITS}){INTEGER_SUFFIX}?
+INTEGER         (0[xX]{HEX_DIGITS}|0[oO]{OCT_DIGITS}|0[bB]{BIN_DIGITS}|{DECIMAL_DIGITS})l?
 REAL            ({DECIMAL_DIGITS}"."{DECIMAL_DIGITS}?{EXPONENT}?|{DECIMAL_DIGITS}{EXPONENT})
 REAL_BODY       ({DECIMAL_DIGITS}"."{DECIMAL_DIGITS}{EXPONENT}?|{DECIMAL_DIGITS}"."?{EXPONENT})
 ID              [A-Za-z_][A-Za-z0-9_']*
-ESCAPE          \\[ntv\\\"']
-TEXT_ESCAPE     \\([ntvbrfa\\\"']|x{HEX_DIGIT}{2}|u{HEX_DIGIT}{4}|U{HEX_DIGIT}{8}|[0-9]{3})
+TEXT_ESCAPE     \\[ntr\\\"']
 NEWLINE         (\r\n|\r|\n)
+RESERVED        as|assert|begin|class|delegate|done|downcast|end|extern|fixed|global|inline|interface|internal|lazy|module|namespace|null|of|open|or|return|static|struct|upcast|val|void|yield|"return!"|"use!"|"yield!"
 
 %{
-    #include <cstdint>
     #include <stdio.h>
     #include <stdlib.h>
     #include <string.h>
@@ -36,207 +34,182 @@ NEWLINE         (\r\n|\r|\n)
     #include <stdexcept>
     #include <vector>
     #include <queue>
-    #include <utility>
     #include <charconv>
     #include <exception>
+    #include <limits>
 
     #include "Token.h"
     #include "Literals.h"
     #include "lexer.hpp"
+    #include "layout.hpp"
 
     #include "../parser/grammar.tab.h"
 
-    std::queue<Token> tokens;
-    struct InterpolationFrame {
-        std::string text;
-        YYLTYPE opening;
-        YYLTYPE segmentStart;
-        int braceDepth = 0;
-        bool hasHoleToken = false;
-    };
-    std::vector<InterpolationFrame> interpolations;
-    YYLTYPE stringStart{1, 1, 1, 1};
-    int inputLine = 1, inputColumn = 1;
-    ScannerLifecycle scannerState = ScannerLifecycle::Reading;
-    bool diagnosticRead = false, lastWasVirtual = false;
-    void (*errorHandler)(const char*) = nullptr;
-    std::exception_ptr lastError;
-    const int noToken = -1;
+    enum class ScannerState { Reading, ClosingLayout, Exhausted, Failed };  // Чтение, завершение разметки, конец ввода или ошибка
+    ScannerState scannerState = ScannerState::Reading;                      // Текущее состояние сканера
 
-    #define YY_USER_ACTION advance_location(yytext, yyleng); LEX_ACTION(check_ascii(yytext, yyleng)); mark_interpolation_content(YY_START, yytext, yyleng);
-    #define LEX_ACTION(...) do { int actionResult; try { actionResult = [&]() -> int { __VA_ARGS__; return noToken; }(); } catch (...) { return lexer_error(); } if (actionResult != noToken) return actionResult; } while (false)
-    #define EMIT(code) LEX_ACTION(const int result = publish(code); if (result != noToken) return result)
-    #define DRAIN_TOKENS() LEX_ACTION(const int result = pump_tokens(); if (result != noToken) return result)
-    #define LEX_FAIL(...) LEX_ACTION(throw std::runtime_error(__VA_ARGS__))
+    Layout layout;                                                          // Фильтр отступов и виртуальных токенов
+    std::queue<Token> tokens;                                               // Очередь токенов, созданных при раскрытии интерполяции
+
+    struct InterpolationFrame {                                             // Состояние одной интерполированной строки:
+        std::string text;                                                   // - накопленный текст текущего сегмента
+        YYLTYPE opening;                                                    // - координаты открывающего маркера строки
+        YYLTYPE segmentStart;                                               // - координаты начала текущего текстового сегмента
+        bool hasOperand = false;                                            // - уже добавлен первый операнд конкатенации
+        bool hasHoleToken = false;                                          // - во вставке {…} появился хотя бы один значимый токен
+    };
+    std::vector<InterpolationFrame> interpolations;                         // Стек вложенных интерполированных строк
+
+    YYLTYPE stringStart{1, 1, 1, 1};                                        // Координаты открывающей кавычки строки или символьного литерала
+    int inputLine = 1, inputColumn = 1;                                     // Строка и столбец следующего байта исходника
+
+    bool lastWasVirtual = false;                                            // Был ли последний выданный токен виртуальным
+    const int noToken = -1;                                                 // Сигнал продолжить чтение, а не завершить ввод
+
+    #define YY_USER_ACTION                                                    \
+        do {                                                                  \
+            if (!advanceLocation(yytext, yyleng)) {                           \
+                return lexerError("non-ASCII byte is not allowed", yylloc);   \
+            }                                                                 \
+            markInterpolationContent(YY_START, yytext, yyleng);               \
+        } while (false);
 
     /* ----- прототипы функций ----- */
 
-    int emit_token(Token& token);
+    int emitToken(Token& token);
     int publish(int kind);
-    int pump_tokens();
-    void advance_location(const char* text, int length);
-    void check_ascii(const char* text, int length);
-    void mark_interpolation_content(int state, const char* text, int length);
-    void queue_token(int kind, const YYLTYPE& location, std::string* text = nullptr);
-    void strip_underscores(const char* src, char* out, size_t cap);
-    int convert_to_decimal(const char* src, int base);
-    int convert_to_float(const char* src);
-    void parse_string_escape(std::string& buf, char c);
-    int parse_character_literal(const char* text, int length);
-    int type_parameter_prefix(const char* text, int length);
-    void decode_text_escape(std::string& buf, const char* text, int length);
-    int finish_plain_string(std::string value, int kind);
-    void clear_pending_tokens();
-    int lexer_error();
+    int pumpTokens();
+    int closeInputLayout();
+    int finishScanner();
+    bool advanceLocation(const char* text, int length);
+    void markInterpolationContent(int state, const char* text, int length);
+    void queueToken(int kind, const YYLTYPE& location, std::string* text = nullptr);
+    int convertInteger(const char* src, int base);
+    int convertToFloat(const char* src);
+    int parseCharacterLiteral(const std::string& text);
+    char decodeTextEscape(char code);
+    void queueInterpolationText(const YYLTYPE& end);
+    void clearPendingTokens();
+
+    int lexerError(const char* message, YYLTYPE location);
 
 %}
 
 %%
 
 %{
-    // Правила STRING читают строку целиком до возврата из yylex
+    // Правила STRING и CHARACTER читают литерал целиком до возврата из yylex
     std::string stringBuffer;
-    if (scannerState == ScannerLifecycle::Failed || scannerState == ScannerLifecycle::Exhausted) {
+    if (scannerState == ScannerState::Failed || scannerState == ScannerState::Exhausted) {
         yylval = {};
         return 0;
     }
-    try {
-        DRAIN_TOKENS();
-        if (scannerState == ScannerLifecycle::ClosingLayout) {
-            scannerState = ScannerLifecycle::Exhausted;
-            yylval = {};
-            yylloc = layout_end_location();
-            lastWasVirtual = false;
-            return 0;
-        }
-        // Предпросмотр мог выдать токен с более ранней строки.
-        // Перед продолжением Flex восстанавливаем фактическую позицию чтения.
-        yylineno = inputLine;
-    } catch (...) {
-        return lexer_error();
+    
+    int token = pumpTokens();
+
+    // noToken означает, что нужно продолжить чтение, а не вернуть конец ввода
+    if (token != noToken) { 
+        return token;
+    }
+    if (scannerState == ScannerState::ClosingLayout) {
+        return finishScanner();
     }
 %}
 
     /* ----- ключевые слова ----- */
 
-abstract                                                        { EMIT(KW_ABSTRACT); }
-and                                                             { EMIT(KW_AND); }
-as                                                              { EMIT(KW_AS); }
-assert                                                          { EMIT(KW_ASSERT); }
-base                                                            { EMIT(KW_BASE); }
-begin                                                           { EMIT(KW_BEGIN); }
-class                                                           { EMIT(KW_CLASS); }
-default                                                         { EMIT(KW_DEFAULT); }
-delegate                                                        { EMIT(KW_DELEGATE); }
-do                                                              { EMIT(KW_DO); }
-done                                                            { EMIT(KW_DONE); }
-downcast                                                        { EMIT(KW_DOWNCAST); }
-downto                                                          { EMIT(KW_DOWNTO); }
-elif                                                            { EMIT(KW_ELIF); }
-else                                                            { EMIT(KW_ELSE); }
-end                                                             { EMIT(KW_END); }
-exception                                                       { EMIT(KW_EXCEPTION); }
-extern                                                          { EMIT(KW_EXTERN); }
-finally                                                         { EMIT(KW_FINALLY); }
-fixed                                                           { EMIT(KW_FIXED); }
-for                                                             { EMIT(KW_FOR); }
-fun                                                             { EMIT(KW_FUN); }
-function                                                        { EMIT(KW_FUNCTION); }
-global                                                          { EMIT(KW_GLOBAL); }
-if                                                              { EMIT(KW_IF); }
-in                                                              { EMIT(KW_IN); }
-inherit                                                         { EMIT(KW_INHERIT); }
-inline                                                          { EMIT(KW_INLINE); }
-interface                                                       { EMIT(KW_INTERFACE); }
-internal                                                        { EMIT(KW_INTERNAL); }
-lazy                                                            { EMIT(KW_LAZY); }
-let                                                             { EMIT(KW_LET); }
-match                                                           { EMIT(KW_MATCH); }
-member                                                          { EMIT(KW_MEMBER); }
-module                                                          { EMIT(KW_MODULE); }
-mutable                                                         { EMIT(KW_MUTABLE); }
-namespace                                                       { EMIT(KW_NAMESPACE); }
-new                                                             { EMIT(KW_NEW); }
-null                                                            { EMIT(KW_NULL); }
-of                                                              { EMIT(KW_OF); }
-open                                                            { EMIT(KW_OPEN); }
-or                                                              { EMIT(KW_OR); }
-override                                                        { EMIT(KW_OVERRIDE); }
-private                                                         { EMIT(KW_PRIVATE); }
-public                                                          { EMIT(KW_PUBLIC); }
-rec                                                             { EMIT(KW_REC); }
-return                                                          { EMIT(KW_RETURN); }
-"return!"                                                       { EMIT(KW_RETURN_BANG); }
-select                                                          { EMIT(KW_SELECT); }
-static                                                          { EMIT(KW_STATIC); }
-struct                                                          { EMIT(KW_STRUCT); }
-then                                                            { EMIT(KW_THEN); }
-to                                                              { EMIT(KW_TO); }
-try                                                             { EMIT(KW_TRY); }
-type                                                            { EMIT(KW_TYPE); }
-upcast                                                          { EMIT(KW_UPCAST); }
-use                                                             { EMIT(KW_USE); }
-"use!"                                                          { EMIT(KW_USE_BANG); }
-val                                                             { EMIT(KW_VAL); }
-void                                                            { EMIT(KW_VOID); }
-when                                                            { EMIT(KW_WHEN); }
-while                                                           { EMIT(KW_WHILE); }
-with                                                            { EMIT(KW_WITH); }
-yield                                                           { EMIT(KW_YIELD); }
-"yield!"                                                        { EMIT(KW_YIELD_BANG); }
+abstract                                                        { token = publish(KW_ABSTRACT); if (token != noToken) return token; }
+and                                                             { token = publish(KW_AND); if (token != noToken) return token; }
+base                                                            { token = publish(KW_BASE); if (token != noToken) return token; }
+default                                                         { token = publish(KW_DEFAULT); if (token != noToken) return token; }
+do                                                              { token = publish(KW_DO); if (token != noToken) return token; }
+downto                                                          { token = publish(KW_DOWNTO); if (token != noToken) return token; }
+elif                                                            { token = publish(KW_ELIF); if (token != noToken) return token; }
+else                                                            { token = publish(KW_ELSE); if (token != noToken) return token; }
+exception                                                       { token = publish(KW_EXCEPTION); if (token != noToken) return token; }
+finally                                                         { token = publish(KW_FINALLY); if (token != noToken) return token; }
+for                                                             { token = publish(KW_FOR); if (token != noToken) return token; }
+fun                                                             { token = publish(KW_FUN); if (token != noToken) return token; }
+function                                                        { token = publish(KW_FUNCTION); if (token != noToken) return token; }
+if                                                              { token = publish(KW_IF); if (token != noToken) return token; }
+in                                                              { token = publish(KW_IN); if (token != noToken) return token; }
+inherit                                                         { token = publish(KW_INHERIT); if (token != noToken) return token; }
+let                                                             { token = publish(KW_LET); if (token != noToken) return token; }
+match                                                           { token = publish(KW_MATCH); if (token != noToken) return token; }
+member                                                          { token = publish(KW_MEMBER); if (token != noToken) return token; }
+mutable                                                         { token = publish(KW_MUTABLE); if (token != noToken) return token; }
+new                                                             { token = publish(KW_NEW); if (token != noToken) return token; }
+override                                                        { token = publish(KW_OVERRIDE); if (token != noToken) return token; }
+private                                                         { token = publish(KW_PRIVATE); if (token != noToken) return token; }
+public                                                          { token = publish(KW_PUBLIC); if (token != noToken) return token; }
+rec                                                             { token = publish(KW_REC); if (token != noToken) return token; }
+then                                                            { token = publish(KW_THEN); if (token != noToken) return token; }
+to                                                              { token = publish(KW_TO); if (token != noToken) return token; }
+try                                                             { token = publish(KW_TRY); if (token != noToken) return token; }
+type                                                            { token = publish(KW_TYPE); if (token != noToken) return token; }
+use                                                             { token = publish(KW_USE); if (token != noToken) return token; }
+when                                                            { token = publish(KW_WHEN); if (token != noToken) return token; }
+while                                                           { token = publish(KW_WHILE); if (token != noToken) return token; }
+with                                                            { token = publish(KW_WITH); if (token != noToken) return token; }
 
-true                                                            { EMIT(BOOL_TRUE); }
-false                                                           { EMIT(BOOL_FALSE); }
+{RESERVED}                                                      {
+                                                                    yylval.text = new std::string(yytext, yyleng);
+                                                                    token = publish(RESERVED_WORD);
+                                                                    if (token != noToken) return token;
+                                                                }
+
+true                                                            { token = publish(BOOL_TRUE); if (token != noToken) return token; }
+false                                                           { token = publish(BOOL_FALSE); if (token != noToken) return token; }
 
     /* ----- идентификаторы ----- */
 
-"_"                                                             { EMIT(WILDCARD); }
+"_"                                                             { token = publish(WILDCARD); if (token != noToken) return token; }
 {ID}                                                            {
-                                                                    LEX_ACTION(yylval.Id = new std::string(yytext, yyleng); EMIT(IDENTIFIER));
+                                                                    yylval.id = new std::string(yytext, yyleng);
+                                                                    token = publish(IDENTIFIER);
+                                                                    if (token != noToken) return token;
                                                                 }
 
     /* ----- операторы ----- */
 
-"+"                                                             { EMIT(OP_PLUS); }
-"-"                                                             { EMIT(OP_MINUS); }
-"*"                                                             { EMIT(OP_MUL); }
-"/"                                                             { EMIT(OP_DIV); }
-"%"                                                             { EMIT(OP_MOD); }
-"="                                                             { EMIT(OP_EQUAL_OR_EQUALS_SIGN); }
-"<>"                                                            { EMIT(OP_NOT_EQUAL); }
-"<"                                                             { EMIT(OP_LT); }
-"<="                                                            { EMIT(OP_LE); }
-">"                                                             { EMIT(OP_GT); }
-">="                                                            { EMIT(OP_GE); }
-"<-"                                                            { EMIT(OP_ASSIGN); }
-"&&"                                                            { EMIT(OP_BOOL_AND); }
-"||"                                                            { EMIT(OP_BOOL_OR); }
-"::"                                                            { EMIT(OP_CONS); }
+"+"                                                             { token = publish(OP_PLUS); if (token != noToken) return token; }
+"-"                                                             { token = publish(OP_MINUS); if (token != noToken) return token; }
+"*"                                                             { token = publish(OP_MUL); if (token != noToken) return token; }
+"/"                                                             { token = publish(OP_DIV); if (token != noToken) return token; }
+"%"                                                             { token = publish(OP_MOD); if (token != noToken) return token; }
+"="                                                             { token = publish(OP_EQUAL_OR_EQUALS_SIGN); if (token != noToken) return token; }
+"<>"                                                            { token = publish(OP_NOT_EQUAL); if (token != noToken) return token; }
+"<"                                                             { token = publish(OP_LT); if (token != noToken) return token; }
+"<="                                                            { token = publish(OP_LE); if (token != noToken) return token; }
+">"                                                             { token = publish(OP_GT); if (token != noToken) return token; }
+">="                                                            { token = publish(OP_GE); if (token != noToken) return token; }
+"<-"                                                            { token = publish(OP_ASSIGN); if (token != noToken) return token; }
+"&&"                                                            { token = publish(OP_BOOL_AND); if (token != noToken) return token; }
+"||"                                                            { token = publish(OP_BOOL_OR); if (token != noToken) return token; }
+"::"                                                            { return lexerError("'::' is not allowed in the F# subset", yylloc); }
 
     /* ----- синтаксические знаки ----- */
 
-"->"                                                            { EMIT(ARROW); }
-"."                                                             { EMIT(DOT); }
-".."                                                            { EMIT(RANGE); }
-":"                                                             { EMIT(COLON); }
-"("                                                             { EMIT(LPAREN); }
-")"                                                             { EMIT(RPAREN); }
-"["                                                             { EMIT(LBRACKET); }
-"]"                                                             { EMIT(RBRACKET); }
-"[|"                                                            { EMIT(ARRAY_START); }
-"|]"                                                            { EMIT(ARRAY_END); }
-<INITIAL>"{"                                                    { EMIT(LBRACE); }
-<INITIAL>"}"                                                    { EMIT(RBRACE); }
-","                                                             { EMIT(COMMA); }
-";"                                                             { EMIT(SEMICOLON); }
-"|"                                                             { EMIT(BAR); }
+"->"                                                            { token = publish(ARROW); if (token != noToken) return token; }
+"."                                                             { token = publish(DOT); if (token != noToken) return token; }
+".."                                                            { token = publish(RANGE); if (token != noToken) return token; }
+":"                                                             { token = publish(COLON); if (token != noToken) return token; }
+"("                                                             { token = publish(LPAREN); if (token != noToken) return token; }
+")"                                                             { token = publish(RPAREN); if (token != noToken) return token; }
+"["                                                             { token = publish(LBRACKET); if (token != noToken) return token; }
+"]"                                                             { token = publish(RBRACKET); if (token != noToken) return token; }
+"[|"                                                            { token = publish(ARRAY_START); if (token != noToken) return token; }
+"|]"                                                            { token = publish(ARRAY_END); if (token != noToken) return token; }
+","                                                             { token = publish(COMMA); if (token != noToken) return token; }
+";"                                                             { token = publish(SEMICOLON); if (token != noToken) return token; }
+"|"                                                             { token = publish(BAR); if (token != noToken) return token; }
 
     /* ----- числа ----- */
 
     /* Первая точка диапазона не входит в вещественный литерал */
-{DECIMAL_DIGITS}/".."                                           { EMIT(convert_to_decimal(yytext, 10)); }
-({REAL}|{DECIMAL_DIGITS})[fFmM]                                 { EMIT(convert_to_float(yytext)); }
-{REAL}                                                          { EMIT(convert_to_float(yytext)); }
+{DECIMAL_DIGITS}/".."                                           { token = publish(convertInteger(yytext, 10)); if (token != noToken) return token; }
+({REAL}|{DECIMAL_DIGITS})[fFmM]                                 { return lexerError("only unsuffixed float literals are allowed", yylloc); }
+{REAL}                                                          { token = publish(convertToFloat(yytext)); if (token != noToken) return token; }
 {INTEGER}                                                       {
                                                                     int base = 10;
                                                                     if (yytext[0] == '0') {
@@ -246,313 +219,309 @@ false                                                           { EMIT(BOOL_FALS
                                                                             case 'b': case 'B': base = 2; break;
                                                                         }
                                                                     }
-                                                                    EMIT(convert_to_decimal(yytext, base));
+                                                                    token = publish(convertInteger(yytext, base));
+                                                                    if (token != noToken) return token;
                                                                 }
 {REAL_BODY}[fFmM]?[A-Za-z_'][A-Za-z0-9_']*                      |
 {DECIMAL_DIGITS}"."_[A-Za-z0-9_']*                              |
 {DECIMAL_DIGITS}("."{DECIMAL_DIGITS}?)?[eE][+-][A-Za-z0-9_']*   |
-[0-9][A-Za-z0-9_']*                                             { LEX_FAIL("invalid numeric literal: " + std::string(yytext, yyleng) + " at line " + std::to_string(yylloc.first_line)); }
+[0-9][A-Za-z0-9_']*                                             {
+                                                                     const std::string message = "invalid numeric literal: " + std::string(yytext, yyleng);
+                                                                     return lexerError(message.c_str(), yylloc);
+                                                                }
 
     /* Точка перед именем члена относится к DOT, а не к REAL */
     /* Предпросмотр фиксированной длины позволяет обойтись без REJECT; длинные имена членов имеют приоритет перед суффиксами вроде 1.f */
-{DECIMAL_DIGITS}/"."[fFmM][A-Za-z0-9_']                         { EMIT(convert_to_decimal(yytext, 10)); }
-{DECIMAL_DIGITS}/"."[A-Za-z]                                    { EMIT(convert_to_decimal(yytext, 10)); }
+{DECIMAL_DIGITS}/"."[fFmM][A-Za-z0-9_']                         { token = publish(convertInteger(yytext, 10)); if (token != noToken) return token; }
+{DECIMAL_DIGITS}/"."[A-Za-z]                                    { token = publish(convertInteger(yytext, 10)); if (token != noToken) return token; }
 
     /* ----- символьные литералы ----- */
 
-\'({TEXT_ESCAPE}|[^\\'\r\n])*\'                                 {
-                                                                    LEX_ACTION(
-                                                                    const int prefix = type_parameter_prefix(yytext, yyleng);
-                                                                    if (prefix > 0 && prefix < yyleng - 1) {
-                                                                        // Два 'T на одной строке не образуют один
-                                                                        // символьный литерал. Возвращаем лишнее Flex.
-                                                                        yyless(prefix);
-                                                                        inputLine = yylloc.first_line;
-                                                                        inputColumn = yylloc.first_column + prefix;
-                                                                        yylineno = inputLine;
-                                                                        yylloc.last_line = inputLine;
-                                                                        yylloc.last_column = inputColumn;
-                                                                        yylval.Id = new std::string(yytext, yyleng);
-                                                                        EMIT(TYPE_PARAMETER);
-                                                                    } else {
-                                                                        EMIT(parse_character_literal(yytext, yyleng));
-                                                                    }
-                                                                    );
+\'                                                              { stringStart = yylloc; stringBuffer.clear(); yy_push_state(CHARACTER); }
+<CHARACTER>{TEXT_ESCAPE}                                        { stringBuffer += decodeTextEscape(yytext[1]); }
+<CHARACTER>[^\\'\r\n]+                                          { stringBuffer.append(yytext, yyleng); }
+<CHARACTER>\'B                                                  {
+                                                                     yylloc.first_line = stringStart.first_line;
+                                                                     yylloc.first_column = stringStart.first_column;
+                                                                     return lexerError("byte character literal is not allowed in the F# subset", yylloc);
                                                                 }
-    /* 'T — типовая переменная §15.3. Закрытый 'a' длиннее этого шаблона
-       и по-прежнему распознаётся предыдущим правилом символьного литерала. */
-\'[A-Za-z_][A-Za-z0-9_]*                                        {
-                                                                    LEX_ACTION(yylval.Id = new std::string(yytext, yyleng); EMIT(TYPE_PARAMETER));
+<CHARACTER>\'                                                   {
+                                                                     yy_pop_state();
+                                                                     yylloc.first_line = stringStart.first_line;
+                                                                     yylloc.first_column = stringStart.first_column;
+                                                                     token = publish(parseCharacterLiteral(stringBuffer));
+                                                                     if (token != noToken) return token;
                                                                 }
-\'                                                              { LEX_FAIL("invalid or unterminated character literal at line " + std::to_string(yylineno)); }
+<CHARACTER>{NEWLINE}|\\                                         {
+                                                                     yylloc.first_line = stringStart.first_line;
+                                                                     yylloc.first_column = stringStart.first_column;
+                                                                     return lexerError("invalid or unterminated character literal", yylloc);
+                                                                }
+<CHARACTER><<EOF>>                                              {
+                                                                     yylloc = {stringStart.first_line, stringStart.first_column, inputLine, inputColumn};
+                                                                     return lexerError("unterminated character literal", yylloc);
+                                                                 }
 
     /* ----- комментарии ----- */
 
 "//"[^\r\n]*                                                    { /* Пропускаем комментарий, оставляя перевод строки для отдельного правила */ }
-"(*"                                                            { LEX_ACTION(yy_push_state(MULTILINE_COMMENT)); }
-<MULTILINE_COMMENT>"(*"                                         { LEX_ACTION(yy_push_state(MULTILINE_COMMENT)); }
+"(*"                                                            { yy_push_state(MULTILINE_COMMENT); }
+<MULTILINE_COMMENT>"(*"                                         { yy_push_state(MULTILINE_COMMENT); }
 <MULTILINE_COMMENT>"*)"                                         { yy_pop_state(); }
-<MULTILINE_COMMENT>\'({ESCAPE}|[^\\'\r\n])\'                    { /* Символьные литералы могут содержать двойную кавычку */ }
+<MULTILINE_COMMENT>\'({TEXT_ESCAPE}|[^\\'\r\n])\'               { /* Символьные литералы могут содержать двойную кавычку */ }
 <MULTILINE_COMMENT>\'                                           { /* Апостроф вне символьного литерала считается текстом комментария */ }
 <MULTILINE_COMMENT>[^(*"'\r\n]+                                 { /* Содержимое комментария */ }
 <MULTILINE_COMMENT>[(*]                                         { /* Содержимое комментария */ }
-<MULTILINE_COMMENT>{NEWLINE}                                    {
-                                                                    EMIT(NEWLINE);
-                                                                }
+<MULTILINE_COMMENT>{NEWLINE}                                    { token = publish(NEWLINE); if (token != noToken) return token; }
 
     /* ----- обычные строки ----- */
 
-@\"([^\"]|\"\")*\"B?                                            {
-                                                                    LEX_ACTION(
-                                                                    const bool bytes = yytext[yyleng - 1] == 'B';
-                                                                    const int end = yyleng - (bytes ? 2 : 1);
-                                                                    std::string value;
-                                                                    for (int i = 2; i < end; ++i) {
-                                                                        value += yytext[i];
-                                                                        if (yytext[i] == '"' && i + 1 < end && yytext[i + 1] == '"') ++i;
-                                                                    }
-                                                                    stringStart = yylloc;
-                                                                    EMIT(finish_plain_string(value, bytes ? BYTE_STRING_LITERAL : STRING_LITERAL));
-                                                                    );
-                                                                }
-\"\"\"([^\"]|\"[^\"]|\"\"[^\"])*\"\"\"                          {
-                                                                    stringStart = yylloc;
-                                                                    EMIT(finish_plain_string(std::string(yytext + 3, yyleng - 6), STRING_LITERAL));
-                                                                }
-\"\"\"([^\"]|\"[^\"]|\"\"[^\"])*\"{0,2}                         { LEX_FAIL("unterminated triple-quoted string at line " + std::to_string(yylloc.first_line)); }
-@\"([^\"]|\"\")*                                                { LEX_FAIL("unterminated verbatim string at line " + std::to_string(yylloc.first_line)); }
-<STRING>{TEXT_ESCAPE}                                           { LEX_ACTION(decode_text_escape(stringBuffer, yytext, yyleng)); }
+@\"|\"\"\"|\$@\"|@\$\"|\$\"\"\"                                 { return lexerError("string form is not allowed in the F# subset", yylloc); }
+<STRING>{TEXT_ESCAPE}                                           { stringBuffer += decodeTextEscape(yytext[1]); }
 <STRING>\"B                                                     {
-                                                                    yy_pop_state();
-                                                                    EMIT(finish_plain_string(stringBuffer, BYTE_STRING_LITERAL));
+                                                                     yylloc.first_line = stringStart.first_line;
+                                                                     yylloc.first_column = stringStart.first_column;
+                                                                     return lexerError("byte string is not allowed in the F# subset", yylloc);
                                                                 }
 
     /* Разделители комментариев внутри строк не меняют глубину вложенности */
-<MULTILINE_COMMENT>\"                                           { LEX_ACTION(stringStart = yylloc; yy_push_state(COMMENT_STRING)); }
+<MULTILINE_COMMENT>\"                                           { stringStart = yylloc; yy_push_state(COMMENT_STRING); }
 <COMMENT_STRING>\"                                              { yy_pop_state(); }
 <COMMENT_STRING>[^\\"\r\n]+                                     { /* Текст комментария в кавычках не порождает строковый токен */ }
-<COMMENT_STRING>{NEWLINE}                                       { EMIT(NEWLINE); }
-<COMMENT_STRING>\\{NEWLINE}                                     { EMIT(NEWLINE); }
-<COMMENT_STRING>{ESCAPE}                                        { /* Экранированные кавычки не закрывают строковый сегмент */ }
+<COMMENT_STRING>{NEWLINE}                                       { token = publish(NEWLINE); if (token != noToken) return token; }
+<COMMENT_STRING>\\{NEWLINE}                                     { token = publish(NEWLINE); if (token != noToken) return token; }
+<COMMENT_STRING>\\[^\r\n]                                       { /* Экранированные кавычки не закрывают строковый сегмент */ }
 
 <INITIAL,INTERPOLATION_EXPR>\"                                  {
-                                                                    LEX_ACTION(
                                                                     stringStart = yylloc;
                                                                     stringBuffer.clear();
                                                                     yy_push_state(STRING);
-                                                                    );
                                                                 }
 <STRING>\"                                                      {
-                                                                    LEX_ACTION(
                                                                     yy_pop_state();
                                                                     yylval.text = new std::string(stringBuffer);
                                                                     yylloc.first_line = stringStart.first_line;
                                                                     yylloc.first_column = stringStart.first_column;
-                                                                    EMIT(STRING_LITERAL);
-                                                                    );
+                                                                    token = publish(STRING_LITERAL);
+                                                                    if (token != noToken) return token;
                                                                 }
-<STRING>[^\\"]+                                                 { LEX_ACTION(stringBuffer.append(yytext, yyleng)); }
+<STRING>[^\\"]+                                                 { stringBuffer.append(yytext, yyleng); }
 
     /* ----- интерполированные строки ----- */
-<INTERPOLATION_EXPR>"{"                                         {
-                                                                    ++interpolations.back().braceDepth;
-                                                                    EMIT(LBRACE);
-                                                                }
 <INTERPOLATION_EXPR>"}"                                         {
-                                                                    LEX_ACTION(
-                                                                    if (interpolations.back().braceDepth == 0) {
-                                                                        if (!interpolations.back().hasHoleToken)
-                                                                            throw std::runtime_error("empty interpolation expression at line " + std::to_string(yylloc.first_line));
-                                                                        yy_pop_state();
-                                                                        const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
-                                                                                            yylloc.first_line, yylloc.first_column};
-                                                                        queue_token(RPAREN, anchor);
-                                                                        queue_token(DOT, anchor);
-                                                                        queue_token(IDENTIFIER, anchor, new std::string("ToString"));
-                                                                        queue_token(LPAREN, anchor);
-                                                                        queue_token(RPAREN, anchor);
-                                                                        queue_token(OP_PLUS, anchor);
-                                                                        interpolations.back().segmentStart = {inputLine, inputColumn, inputLine, inputColumn};
-                                                                        DRAIN_TOKENS();
-                                                                    } else {
-                                                                        --interpolations.back().braceDepth;
-                                                                        EMIT(RBRACE);
+                                                                    if (!interpolations.back().hasHoleToken) {
+                                                                        return lexerError("empty interpolation expression", yylloc);
                                                                     }
-                                                                    );
+                                                                    yy_pop_state();
+                                                                     interpolations.back().segmentStart = {inputLine, inputColumn, inputLine, inputColumn};
+
+                                                                    // Закрывает только вставку, а внешние скобки сохраняют приоритет всей конкатенации
+                                                                    const YYLTYPE point{yylloc.first_line, yylloc.first_column, yylloc.first_line, yylloc.first_column};
+                                                                    queueToken(RPAREN, point);
+                                                                    queueToken(DOT, point);
+                                                                    queueToken(IDENTIFIER, point, new std::string("ToString"));
+                                                                    queueToken(LPAREN, point);
+                                                                    queueToken(RPAREN, yylloc);
+                                                                    token = pumpTokens();
+
+                                                                    if (token != noToken) return token;
                                                                 }
 
 \$\"                                                            {
-                                                                    LEX_ACTION(
-                                                                    interpolations.push_back({{}, yylloc, yylloc});
+                                                                    interpolations.push_back({{}, yylloc, {inputLine, inputColumn, inputLine, inputColumn}});
                                                                     yy_push_state(INTERPOLATED_STRING);
-                                                                    yylloc.last_line = yylloc.first_line;
-                                                                    yylloc.last_column = yylloc.first_column;
-                                                                    EMIT(LPAREN);
-                                                                    );
+                                                                    queueToken(LPAREN, yylloc);
+                                                                    token = pumpTokens();
+                                                                    if (token != noToken) return token;
                                                                 }
-<INTERPOLATED_STRING>"{{"|"}}"                                  { LEX_ACTION(interpolations.back().text += yytext[0]); }
+<INTERPOLATED_STRING>"{{"|"}}"                                  { interpolations.back().text += yytext[0]; }
 <INTERPOLATED_STRING>"{"                                        {
-                                                                    LEX_ACTION(
-                                                                    const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
-                                                                                        yylloc.first_line, yylloc.first_column};
-                                                                    YYLTYPE segment = interpolations.back().segmentStart;
-                                                                    segment.last_line = anchor.first_line;
-                                                                    segment.last_column = anchor.first_column;
-                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolations.back().text));
-                                                                    interpolations.back().text.clear();
-                                                                    queue_token(OP_PLUS, anchor);
-                                                                    queue_token(LPAREN, anchor);
-                                                                    interpolations.back().braceDepth = 0;
+                                                                    queueInterpolationText(yylloc);
+                                                                    queueToken(OP_PLUS, yylloc);
+                                                                    queueToken(LPAREN, yylloc);
                                                                     interpolations.back().hasHoleToken = false;
                                                                     yy_push_state(INTERPOLATION_EXPR);
-                                                                    DRAIN_TOKENS();
-                                                                    );
+                                                                    token = pumpTokens();
+                                                                    if (token != noToken) return token;
                                                                 }
-<INTERPOLATED_STRING>"}"                                        { LEX_FAIL("unmatched closing brace in interpolated string at line " + std::to_string(yylineno)); }
+<INTERPOLATED_STRING>"}"                                        { return lexerError("unmatched closing brace in interpolated string", yylloc); }
 <INTERPOLATED_STRING>\"                                         {
-                                                                    LEX_ACTION(
-                                                                    const YYLTYPE anchor{yylloc.first_line, yylloc.first_column,
-                                                                                        yylloc.first_line, yylloc.first_column};
-                                                                    YYLTYPE segment = interpolations.back().segmentStart;
-                                                                    segment.last_line = anchor.first_line;
-                                                                    segment.last_column = anchor.first_column;
-                                                                    queue_token(STRING_LITERAL, segment, new std::string(interpolations.back().text));
-                                                                    queue_token(RPAREN, anchor);
+                                                                    queueInterpolationText(yylloc);
+                                                                    queueToken(RPAREN, yylloc);
                                                                     interpolations.pop_back();
                                                                     yy_pop_state();
-                                                                    DRAIN_TOKENS();
-                                                                    );
+                                                                    token = pumpTokens();
+                                                                    if (token != noToken) return token;
                                                                 }
-<INTERPOLATED_STRING>[^\\"{}\r\n]+                              { LEX_ACTION(interpolations.back().text.append(yytext, yyleng)); }
-<INTERPOLATED_STRING>{NEWLINE}                                  { LEX_ACTION(interpolations.back().text.append(yytext, yyleng)); }
+<INTERPOLATED_STRING>[^\\"{}\r\n]+                              { interpolations.back().text.append(yytext, yyleng); }
+<INTERPOLATED_STRING>{NEWLINE}                                  { interpolations.back().text.append(yytext, yyleng); }
 
     /* ----- управляющие последовательности ----- */
 
-<STRING,INTERPOLATED_STRING>\\{NEWLINE}[ \t]*                   {
-                                                                }
-<INTERPOLATED_STRING>{ESCAPE}                                   { LEX_ACTION(parse_string_escape(interpolations.back().text, yytext[1])); }
+<INTERPOLATED_STRING>{TEXT_ESCAPE}                              { interpolations.back().text += decodeTextEscape(yytext[1]); }
 <STRING,INTERPOLATED_STRING,COMMENT_STRING>\\[^\r\n]            |
-<STRING,INTERPOLATED_STRING,COMMENT_STRING>\\                   { LEX_FAIL("invalid escape sequence: " + std::string(yytext, yyleng) + " at line " + std::to_string(yylineno)); }
+<STRING,INTERPOLATED_STRING,COMMENT_STRING>\\                   {
+                                                                     const std::string message = "invalid escape sequence: " + std::string(yytext, yyleng);
+                                                                     return lexerError(message.c_str(), yylloc);
+                                                                }
 
     /* ----- пробельные символы, перевод строки и конец ввода ----- */
 
-<INITIAL,INTERPOLATION_EXPR>\t                                           { LEX_FAIL("tab character is not permitted outside strings and comments at line " + std::to_string(yylloc.first_line)); }
+<INITIAL,INTERPOLATION_EXPR>\t                                   { return lexerError("tab character is not permitted outside strings and comments", yylloc); }
 [ \v\f]+                                                        { /* Пробельные символы в коде */ }
-{NEWLINE}                                                       {
-                                                                    EMIT(NEWLINE);
+{NEWLINE}                                                       { token = publish(NEWLINE); if (token != noToken) return token; }
+.                                                               {
+                                                                     const std::string message = "Unexpected character '" + std::string(yytext, yyleng) + "'";
+                                                                     return lexerError(message.c_str(), yylloc);
                                                                 }
-.                                                               { LEX_FAIL("Unexpected character '" + std::string(yytext, yyleng) + "' at line " + std::to_string(yylineno)); }
-<INITIAL><<EOF>>                                                %{
-                                                                    LEX_ACTION(
-                                                                    const YYLTYPE end{inputLine, inputColumn, inputLine, inputColumn};
-                                                                    layout_finish(end);
-                                                                    scannerState = ScannerLifecycle::ClosingLayout;
-                                                                    DRAIN_TOKENS();
-                                                                    yylval = YYSTYPE{};
-                                                                    yylloc = layout_end_location();
-                                                                    lastWasVirtual = false;
-                                                                    scannerState = ScannerLifecycle::Exhausted;
-                                                                    return 0;
-                                                                    );
-                                                                %}
-<MULTILINE_COMMENT><<EOF>>                                      %{
-                                                                    LEX_ACTION(
-                                                                    yylloc = {inputLine, inputColumn, inputLine, inputColumn};
-                                                                    throw std::runtime_error("'*)' expected at line " + std::to_string(yylineno));
-                                                                    );
-                                                                %}
-<STRING,COMMENT_STRING><<EOF>>                                  %{
-                                                                    LEX_ACTION(
-                                                                    yylloc = {stringStart.first_line, stringStart.first_column, inputLine, inputColumn};
-                                                                    throw std::runtime_error("unterminated string literal at line " + std::to_string(yylineno));
-                                                                    );
-                                                                %}
-<INTERPOLATED_STRING><<EOF>>                                    %{
-                                                                    LEX_ACTION(
-                                                                    const YYLTYPE& opening = interpolations.back().opening;
-                                                                    yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
-                                                                    throw std::runtime_error("unterminated string literal at line " + std::to_string(yylineno));
-                                                                    );
-                                                                %}
-<INTERPOLATION_EXPR><<EOF>>                                     %{
-                                                                    LEX_ACTION(
-                                                                    const YYLTYPE& opening = interpolations.back().opening;
-                                                                    yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
-                                                                    throw std::runtime_error("unterminated interpolation expression at line " + std::to_string(yylineno));
-                                                                    );
-                                                                %}
+<INITIAL><<EOF>>                                                { return closeInputLayout(); }
+<MULTILINE_COMMENT><<EOF>>                                      {
+                                                                     yylloc = {inputLine, inputColumn, inputLine, inputColumn};
+                                                                     return lexerError("'*)' expected", yylloc);
+                                                                }
+<STRING,COMMENT_STRING><<EOF>>                                  {
+                                                                     yylloc = {stringStart.first_line, stringStart.first_column, inputLine, inputColumn};
+                                                                     return lexerError("unterminated string literal", yylloc);
+                                                                }
+<INTERPOLATED_STRING><<EOF>>                                    {
+                                                                     const YYLTYPE& opening = interpolations.back().opening;
+                                                                     yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
+                                                                     return lexerError("unterminated string literal", yylloc);
+                                                                }
+<INTERPOLATION_EXPR><<EOF>>                                     {
+                                                                     const YYLTYPE& opening = interpolations.back().opening;
+                                                                     yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
+                                                                     return lexerError("unterminated interpolation expression", yylloc);
+                                                                }
 
 %%
 
-int lexer_error()
-{
-    scannerState = ScannerLifecycle::Failed;
-    lastError = std::current_exception();
-    reset_layout();
-    clear_pending_tokens();
+int lexerError(const char* message, YYLTYPE location) {
+    std::fprintf(stderr, "LexicalError: %s at line %d, column %d\n", message, location.first_line, location.first_column);
+    scannerState = ScannerState::Failed;
+
+    layout.clear();
+    clearPendingTokens();
+    interpolations.clear();
+    lastWasVirtual = false;
     yylval = {};
-    try {
-        throw;
-    } catch (const std::exception& error) {
-        (void)error;
-        if (!diagnosticRead && errorHandler) {
-            errorHandler(error.what());
-            return YYerror;
-        }
-        throw;
-    }
+    yylloc = location;
+
+    return YYerror;
 }
 
     /* ----- обработка идентификаторов, символов и текста строк ----- */
 
 // Передаёт значение и диапазон окончательного токена вызывающей стороне
-int emit_token(Token& token)
-{
+int emitToken(Token& token) {
     yylval = token.release();
     yylloc = token.location;
     lastWasVirtual = token.isVirtual;
-    yylineno = yylloc.first_line;
     return token.kind;
 }
 
 // Передаёт исходный токен в layout, не вызывая сканер повторно
-int publish(int kind)
-{
-    Token token = adoptToken(kind, yylval, yylloc);
-    layout_accept(takeToken(token));
-    Token result;
-    if (layout_pop(result)) return emit_token(result);
-    return noToken;
+int publish(int kind) {
+    try
+    {
+        // Конвертер литерала уже сообщил об ошибке; это не входной токен для layout
+        if (kind == YYerror) return YYerror;
+        layout.accept(adoptToken(kind, yylval, yylloc));
+
+        Token result;
+        if (layout.pop(result)) {
+            return emitToken(result);
+        }
+
+        return noToken;
+    }
+    catch (const std::exception& error)
+    {
+        return lexerError(error.what(), yylloc);
+    }
 }
 
-// Сначала выдаём layout, затем подаём ему развёрнутую интерполяцию
-int pump_tokens()
-{
-    for (;;) {
+// Сначала выдаём layout, затем передаём ему очередные части интерполяции
+int pumpTokens() {
+    try
+    {
         Token result;
-        if (layout_pop(result)) return emit_token(result);
-        if (tokens.empty()) return noToken;
-        Token token = takeToken(tokens.front());
-        tokens.pop();
-        layout_accept(takeToken(token));
+        while (!layout.pop(result)) {
+            if (tokens.empty()) {
+                return noToken;
+            }
+
+            Token next = takeToken(tokens.front());
+            tokens.pop();
+            layout.accept(std::move(next));
+        }
+
+        return emitToken(result);
     }
+    catch (const std::exception& error)
+    {
+        return lexerError(error.what(), yylloc);
+    }
+}
+
+int closeInputLayout() {
+    try
+    {
+        layout.finish({inputLine, inputColumn, inputLine, inputColumn});
+        scannerState = ScannerState::ClosingLayout;
+        const int token = pumpTokens();
+        return token != noToken ? token : finishScanner();
+    }
+    catch (const std::exception& error)
+    {
+        return lexerError(error.what(), yylloc);
+    }
+}
+
+int finishScanner() {
+    scannerState = ScannerState::Exhausted;
+
+    yylval = {};
+    yylloc = layout.endLocation();
+    lastWasVirtual = false;
+
+    return 0;
 }
 
 // Помещает токен в очередь с передачей ей владения текстом
-void queue_token(int kind, const YYLTYPE& location, std::string* text)
-{
-    Token token{kind, {}, location};
-    if (kind == IDENTIFIER) token.semanticValue.Id = text;
-    else token.semanticValue.text = text;
-    try {
-        tokens.push(takeToken(token));
-    } catch (...) {
-        throw;
+void queueToken(int kind, const YYLTYPE& location, std::string* text) {
+    Token token{kind, {}, location, true};
+
+    if (kind == IDENTIFIER) {
+        token.semanticValue.id = text;
+    } else {
+        token.semanticValue.text = text;
     }
+
+    tokens.push(takeToken(token));
 }
 
-void clear_pending_tokens()
-{
+void queueInterpolationText(const YYLTYPE& end) {
+    InterpolationFrame& part = interpolations.back();
+
+    // Пустой первый сегмент нужен для $"" и для строки, которая начинается со вставки
+    if (part.hasOperand && part.text.empty()) {
+        return;
+    }
+
+    YYLTYPE segment = part.segmentStart;
+    segment.last_line = end.first_line;
+    segment.last_column = end.first_column;
+
+    if (part.hasOperand) {
+        queueToken(OP_PLUS, segment);
+    }
+    queueToken(STRING_LITERAL, segment, new std::string(std::move(part.text)));
+    part.text.clear();
+    part.hasOperand = true;
+}
+
+void clearPendingTokens() {
     while (!tokens.empty()) {
         destroyToken(tokens.front());
         tokens.pop();
@@ -560,311 +529,177 @@ void clear_pending_tokens()
 }
 
 // Отмечает значимое содержимое вставки, чтобы отклонять пустые вставки; синтаксис проверяет парсер
-// Правила не сопоставляют пустые лексемы; в INTERPOLATION_EXPR стек интерполяций непуст
-void mark_interpolation_content(int state, const char* text, int length)
-{
-    if (state != INTERPOLATION_EXPR) return;
+void markInterpolationContent(int state, const char* text, int length) {
+    if (state != INTERPOLATION_EXPR) {
+        return;
+    }
+
     // Учитываем только токены исходного текста, исключая содержимое комментариев и синтетические токены из очереди
-    if (strchr(" \t\v\f\r\n", text[0]) != nullptr ||
-        (length >= 2 && ((text[0] == '/' && text[1] == '/') ||
-                         (text[0] == '(' && text[1] == '*'))) ||
-        (text[0] == '}' && interpolations.back().braceDepth == 0)) return;
+    if (strchr(" \t\v\f\r\n", text[0]) != nullptr || (length >= 2 && ((text[0] == '/' && text[1] == '/') || (text[0] == '(' && text[1] == '*'))) || text[0] == '}') {
+        return;
+    }
+
     interpolations.back().hasHoleToken = true;
 }
 
-void check_ascii(const char* text, int length)
-{
-    for (int i = 0; i < length; ++i)
-        if (static_cast<unsigned char>(text[i]) >= 0x80)
-            throw std::runtime_error("non-ASCII byte is not allowed at line " + std::to_string(yylloc.first_line));
-}
-
-// Обновляет диапазон лексемы и счётчики входа с учётом CRLF
-void advance_location(const char* text, int length)
-{
+// Обновляет диапазон с учётом CRLF или указывает на первый байт вне ASCII
+bool advanceLocation(const char* text, int length) {
     yylval = YYSTYPE{};
     yylloc = {inputLine, inputColumn, inputLine, inputColumn};
+
     // Правила лексера сохраняют пару CRLF в пределах одной лексемы
     for (int i = 0; i < length; ++i) {
-        if (text[i] == '\r') {
+        const unsigned char byte = text[i];
+        if (byte >= 0x80) {
+            yylloc = {inputLine, inputColumn, inputLine, inputColumn + 1};
+            return false;
+        }
+
+        if (byte == '\r') {
             ++inputLine;
             inputColumn = 1;
-        } else if (text[i] == '\n') {
+        } else if (byte == '\n') {
             if (i == 0 || text[i - 1] != '\r') ++inputLine;
             inputColumn = 1;
         } else {
             ++inputColumn;
         }
     }
-    yylineno = inputLine;
+
     yylloc.last_line = inputLine;
     yylloc.last_column = inputColumn;
+    return true;
 }
 
 // Освобождает непрочитанные токены и сбрасывает layout, режимы и позиции сканера
 // Не удаляет последнее выданное значение и буфер Flex вызывающей стороны
 // Вызывать перед новым сканированием, включая повторный запуск после ошибки
-void reset_lexer()
-{
-    reset_layout();
-    clear_pending_tokens();
+void resetLexer() {
+    layout.clear();
+    clearPendingTokens();
     interpolations.clear();
     yy_start_stack_ptr = 0;
+
     BEGIN(INITIAL);
-    inputLine = inputColumn = yylineno = 1;
+    inputLine = inputColumn = 1;
     stringStart = yylloc = YYLTYPE{1, 1, 1, 1};
-    scannerState = ScannerLifecycle::Reading;
-    diagnosticRead = lastWasVirtual = false;
-    lastError = nullptr;
+
+    scannerState = ScannerState::Reading;
+    lastWasVirtual = false;
     // Вызывающая сторона владеет ранее возвращённым семантическим значением
     yylval = YYSTYPE{};
 }
 
-ScannerLifecycle lexer_lifecycle() { return scannerState; }
-void set_lexer_error_handler(void (*handler)(const char*)) { errorHandler = handler; }
-const char* lexer_error_message() {
-    if (!lastError) return nullptr;
-    try { std::rethrow_exception(lastError); }
-    catch (const std::exception& error) { return error.what(); }
-    catch (...) { return "unknown lexer failure"; }
+bool lexerIsExhausted() { return scannerState == ScannerState::Exhausted; }
+bool lexerIsFailed() { return scannerState == ScannerState::Failed; }
+Layout& lexerLayoutForTests() { return layout; }
+
+Token takeLexerToken(int kind) {
+    return adoptToken(kind, yylval, yylloc, lastWasVirtual);
 }
 
-bool next_layout_token(Token& token)
-{
-    const bool savedDiagnosticRead = diagnosticRead;
-    diagnosticRead = true;
-    try {
-        const int kind = yylex();
-        token = adoptToken(kind, yylval, yylloc, lastWasVirtual);
-        diagnosticRead = savedDiagnosticRead;
-        return kind != 0;
-    } catch (...) {
-        diagnosticRead = savedDiagnosticRead;
-        throw;
+char decodeTextEscape(char code) {
+    switch (code) {
+    case 'n': return '\n';
+    case 't': return '\t';
+    case 'r': return '\r';
+    default: return code;
     }
 }
 
-// Обычные литералы используют отдельный декодер
-// Интерполяция сохраняет согласованные правила и реализацию parse_string_escape
-void decode_text_escape(std::string& buf, const char* text, int length)
-{
-    if (length == 2) {
-        switch (text[1]) {
-        case 'b': buf += '\b'; return;
-        case 'r': buf += '\r'; return;
-        case 'f': buf += '\f'; return;
-        case 'a': buf += '\a'; return;
-        default: parse_string_escape(buf, text[1]); return;
-        }
+int parseCharacterLiteral(const std::string& text) {
+    if (text.size() != 1) {
+        return lexerError("character literal must contain one ASCII character", yylloc);
     }
-    unsigned value = 0;
-    const bool decimal = text[1] >= '0' && text[1] <= '9';
-    for (int i = decimal ? 1 : 2; i < length; ++i) {
-        const char c = text[i];
-        const unsigned digit = c >= '0' && c <= '9' ? c - '0' :
-            c >= 'a' && c <= 'f' ? c - 'a' + 10 : c - 'A' + 10;
-        value = value * (decimal ? 10 : 16) + digit;
-    }
-    if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) || (decimal && value > 255))
-        throw std::runtime_error("invalid character escape at line " + std::to_string(yylloc.first_line));
-    if (value < 0x80) buf += (char)value;
-    else if (value < 0x800) {
-        buf += (char)(0xc0 | (value >> 6));
-        buf += (char)(0x80 | (value & 63));
-    } else if (value < 0x10000) {
-        buf += (char)(0xe0 | (value >> 12));
-        buf += (char)(0x80 | ((value >> 6) & 63));
-        buf += (char)(0x80 | (value & 63));
-    } else {
-        buf += (char)(0xf0 | (value >> 18));
-        buf += (char)(0x80 | ((value >> 12) & 63));
-        buf += (char)(0x80 | ((value >> 6) & 63));
-        buf += (char)(0x80 | (value & 63));
-    }
-}
 
-int finish_plain_string(std::string value, int kind)
-{
-    if (kind == BYTE_STRING_LITERAL) {
-        std::string bytes;
-        for (size_t i = 0; i < value.size(); ++i) {
-            unsigned c = (unsigned char)value[i];
-            if (c >= 128) {
-                if ((c != 0xc2 && c != 0xc3) || i + 1 == value.size() ||
-                    ((unsigned char)value[i + 1] & 0xc0) != 0x80)
-                    throw std::runtime_error("byte string character exceeds 255 at line " + std::to_string(stringStart.first_line));
-                c = ((c & 31) << 6) | ((unsigned char)value[++i] & 63);
-            }
-            bytes += (char)c;
-        }
-        value = bytes;
-    }
-    yylval.text = new std::string(value);
-    yylloc.first_line = stringStart.first_line;
-    yylloc.first_column = stringStart.first_column;
-    return kind;
-}
+    yylval.character = text[0];
 
-// Длина исходного префикса 'T, без последующего синтаксиса типа/выражения.
-int type_parameter_prefix(const char* text, int length)
-{
-    if (length < 2 || text[0] != '\'') return 0;
-    const char first = text[1];
-    if (!((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z') || first == '_')) return 0;
-    int end = 2;
-    while (end < length) {
-        const char c = text[end];
-        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-              (c >= '0' && c <= '9') || c == '_')) break;
-        ++end;
-    }
-    return end;
-}
-
-// Сохраняет один Unicode-символ в кодировке UTF-8 (одна кодовая единица F# char).
-int parse_character_literal(const char* text, int length)
-{
-    std::string value;
-    if (length > 3 && text[1] == '\\') decode_text_escape(value, text + 1, length - 2);
-    else value.assign(text + 1, length - 2);
-    unsigned code = 0;
-    size_t count = 0;
-    for (size_t i = 0; i < value.size();) {
-        const unsigned char c = value[i++];
-        int extra = 0;
-        if (c < 128) code = c;
-        else if (c >= 0xc2 && c <= 0xdf) { code = c & 31; extra = 1; }
-        else if (c >= 0xe0 && c <= 0xef) { code = c & 15; extra = 2; }
-        else { count = 2; break; }
-        const unsigned minimum = extra == 1 ? 0x80 : extra == 2 ? 0x800 : 0;
-        for (int j = 0; j < extra; ++j) {
-            if (i >= value.size() || ((unsigned char)value[i] & 0xc0) != 0x80)
-                throw std::runtime_error("invalid UTF-8 character literal at line " + std::to_string(yylineno));
-            code = (code << 6) | ((unsigned char)value[i++] & 63);
-        }
-        if (code < minimum || (code >= 0xd800 && code <= 0xdfff)) { count = 2; break; }
-        ++count;
-    }
-    if (count != 1)
-        throw std::runtime_error("character literal must contain one UTF-16 character at line " + std::to_string(yylineno));
-    yylval.text = new std::string(value);
     return CHAR_LITERAL;
 }
 
     /* ----- преобразование чисел ----- */
 
-// Копирует запись числа без подчёркиваний в буфер заданной ёмкости
-void strip_underscores(const char* src, char* out, size_t cap)
-{
+void stripUnderscores(const char* src, char* out, size_t cap) {
     if (cap == 0) {
         return;
     }
-    // Удаляем '_', оставляя место для завершающего нуля
-    size_t w = 0;
-    for (size_t r = 0; src[r] && w + 1 < cap; ++r) {
-        if (src[r] != '_') {
-            out[w++] = src[r];
+
+    size_t written = 0;
+    for (size_t i = 0; src[i] != '\0' && written + 1 < cap; ++i) {
+        if (src[i] != '_') {
+            out[written++] = src[i];
         }
     }
-    out[w] = '\0';
+
+    out[written] = '\0';
 }
 
-// Определяет тип целого и преобразует цифры либо сохраняет bigint
-int convert_to_decimal(const char* src, int base)
-{
+// Все целые имеют тип int, даже при явном суффиксе l
+int convertInteger(const char* src, int base) {
     std::vector<char> buf(strlen(src) + 1);
-    strip_underscores(src, buf.data(), buf.size());
+    stripUnderscores(src, buf.data(), buf.size());
     std::string text(buf.data());
-    const size_t start = base == 10 ? 0 : 2;
-    size_t end = start;
-    // Отделяем суффикс до преобразования с учётом шестнадцатеричных цифр
-    while (end < text.size()) {
-        const char c = text[end];
-        const int digit = c >= '0' && c <= '9' ? c - '0' :
-                          c >= 'a' && c <= 'f' ? c - 'a' + 10 :
-                          c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if (digit < 0 || digit >= base) break;
-        ++end;
+
+    if (text.back() == 'l') {
+        text.pop_back();
     }
-    const std::string suffix = text.substr(end);
+
+    const char* digits = text.c_str() + (base == 10 ? 0 : 2);
+    char* end = nullptr;
+    errno = 0;
+    const unsigned long long magnitude = strtoull(digits, &end, base);
+    constexpr unsigned long long maxInt = (std::numeric_limits<std::int32_t>::max)();
+
+    if (errno == ERANGE) {
+        return lexerError("integer literal is outside the int32 range", yylloc);
+    }
+    if (end == digits || *end != '\0') {
+        const std::string message = "invalid numeric literal: " + std::string(src);
+        return lexerError(message.c_str(), yylloc);
+    }
+
+    if (base == 10 && magnitude == maxInt + 1) {
+        IntLiteral literal;
+        literal.requiresUnaryMinus = true;
+        yylval.integer = new IntLiteral(literal);
+        return INT_LITERAL;
+    }
+    if (magnitude > (base == 10 ? maxInt : 0xffffffffULL)) {
+        return lexerError("integer literal is outside the int32 range", yylloc);
+    }
+
+    // В недесятичных литералах старший бит 32-битной записи задаёт знак
+    long long signedValue = static_cast<long long>(magnitude);
+    if (magnitude > maxInt) {
+        signedValue -= 0x100000000LL;
+    }
+
     IntLiteral literal;
-    if (suffix.empty() || suffix == "l") literal.type = IntType::Int32;
-    else if (suffix == "y" || suffix == "uy") literal.type = IntType::Int8;
-    else if (suffix == "s" || suffix == "us") literal.type = IntType::Int16;
-    else if (suffix == "u" || suffix == "ul") literal.type = IntType::Int32;
-    else if (suffix == "L" || suffix == "UL" || suffix == "uL") literal.type = IntType::Int64;
-    else if (suffix == "n" || suffix == "un") literal.type = IntType::NativeInt;
-    else if (suffix == "I" && base == 10) literal.type = IntType::BigInt;
-    else throw std::runtime_error("invalid numeric literal: " + std::string(src) + " at line " + std::to_string(yylloc.first_line));
-    literal.isUnsigned = !suffix.empty() && (suffix[0] == 'u' || suffix[0] == 'U');
-    const std::string digits = text.substr(start, end - start);
-    if (literal.type == IntType::BigInt) {
-        literal.bigDigits = digits;
-    } else {
-        char* consumed = nullptr;
-        errno = 0;
-        literal.value = strtoull(digits.c_str(), &consumed, base);
-        if (errno == ERANGE)
-            throw std::runtime_error("integer overflow: " + std::string(src) + " at line " + std::to_string(yylloc.first_line));
-        if (digits.empty() || consumed != digits.c_str() + digits.size())
-            throw std::runtime_error("invalid numeric literal: " + std::string(src) + " at line " + std::to_string(yylloc.first_line));
-    }
+    literal.value = static_cast<std::int32_t>(signedValue);
     yylval.integer = new IntLiteral(literal);
+
     return INT_LITERAL;
 }
 
-// Преобразует float32 и float64 либо сохраняет точную запись decimal
-int convert_to_float(const char* src)
-{
+// Единственный вещественный тип — float (double)
+int convertToFloat(const char* src) {
     std::vector<char> buf(strlen(src) + 1);
-    strip_underscores(src, buf.data(), buf.size());
-    size_t length = strlen(buf.data());
-    char suffix = buf[length - 1];
+    stripUnderscores(src, buf.data(), buf.size());
 
-    // decimal сохраняем без потери точности при преобразовании в double
-    if (suffix == 'm' || suffix == 'M') {
-        buf[length - 1] = '\0';
-        yylval.decimal = new DecimalLiteral{buf.data()};
-        return DECIMAL_LITERAL;
-    }
-
-    // Суффикс определяет точность преобразования
-    bool single = suffix == 'f' || suffix == 'F';
-    if (single) {
-        buf[length - 1] = '\0';
-        --length;
-    }
     FloatLiteral value;
-    value.type = single ? FloatType::Float32 : FloatType::Float64;
-    const char* end = buf.data() + length;
-    const std::from_chars_result result = single
-        ? std::from_chars(buf.data(), end, value.singleValue, std::chars_format::general)
-        : std::from_chars(buf.data(), end, value.doubleValue, std::chars_format::general);
+
+    const char* end = buf.data() + strlen(buf.data());
+    const std::from_chars_result result = std::from_chars(buf.data(), end, value.doubleValue, std::chars_format::general);
+
     if (result.ec == std::errc::result_out_of_range) {
-        throw std::runtime_error( "floating-point value out of range: " + std::string(src) + " at line " + std::to_string(yylloc.first_line) );
-    } else {
-        if (result.ec != std::errc{} || result.ptr != end)
-            throw std::runtime_error("invalid numeric literal: " + std::string(src) + " at line " + std::to_string(yylloc.first_line));
-        yylval.floating = new FloatLiteral(value);
-        return single ? FLOAT32_LITERAL : FLOAT64_LITERAL;
+        const std::string message = "floating-point value out of range: " + std::string(src);
+        return lexerError(message.c_str(), yylloc);
     }
-}
-
-    /* ----- управляющие последовательности ----- */
-
-// Добавляет в строку символ поддерживаемой управляющей последовательности
-void parse_string_escape(std::string& buf, char c)
-{
-    // Добавляем значение только поддерживаемой управляющей последовательности
-    switch (c) {
-        case 'n': buf += '\n'; break;
-        case 't': buf += '\t'; break;
-        case 'v': buf += '\v'; break;
-        case '\\': case '"': case '\'': buf += c; break;
-        default:
-            throw std::runtime_error(
-                "invalid escape sequence: \\" + std::string(1, c) +
-                " at line " + std::to_string(yylineno)
-            );
+    if (result.ec != std::errc{} || result.ptr != end) {
+        const std::string message = "invalid numeric literal: " + std::string(src);
+        return lexerError(message.c_str(), yylloc);
     }
+
+    yylval.floating = new FloatLiteral(value);
+    return FLOAT64_LITERAL;
 }
