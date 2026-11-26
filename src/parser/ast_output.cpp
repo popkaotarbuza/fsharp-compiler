@@ -237,6 +237,22 @@ private:
 
 constexpr char hexDigits[] = "0123456789abcdef";
 
+bool needsHexEncoding(const std::string& value) {
+    for (unsigned char ch : value)
+        if ((ch < 0x20 && ch != '\n' && ch != '\r' && ch != '\t') || ch >= 0x80)
+            return true;
+    return false;
+}
+
+std::string hexEncode(const std::string& value) {
+    std::string result;
+    for (unsigned char ch : value) {
+        result += hexDigits[ch >> 4];
+        result += hexDigits[ch & 15];
+    }
+    return result;
+}
+
 std::string escapeXml(const std::string& value) {
     std::string result;
     for (char ch : value) {
@@ -345,9 +361,11 @@ void printAstXml(const Node* root, std::ostream& out) {
         if (!node) { out << "</node>\n"; continue; }
         NodeView view(*node);
         const std::string value = nodeValue(*node);
+        const bool hex = needsHexEncoding(value);
 
         out << "<node role=\"" << escapeXml(role) << "\" kind=\"" << view.kind
-            << "\" value=\"" << escapeXml(value) << "\" flags=\"" << node->flags << '"';
+            << "\" value=\"" << (hex ? hexEncode(value) : escapeXml(value)) << "\" flags=\"" << node->flags << '"';
+        if (hex) out << " valueEncoding=\"hex\"";
         for (const auto& [name, property] : view.properties)
             out << ' ' << name << "=\"" << escapeXml(property) << '"';
         out << ">\n";
