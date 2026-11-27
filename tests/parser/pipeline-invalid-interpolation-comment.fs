@@ -1,1 +1,1 @@
-let invalid = $"comment {(* no expression *)}"
+let invalid = $"comment {(* Нет выражения *)}"

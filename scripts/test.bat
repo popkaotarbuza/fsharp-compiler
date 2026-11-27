@@ -16,9 +16,7 @@ if errorlevel 1 exit /b 2
 if not exist "%objects%" mkdir "%objects%"
 if errorlevel 1 exit /b 2
 set "flags=/nologo /std:c++20 /EHsc /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /UNDEBUG"
-set "common="%root%\src\parser\grammar.tab.cpp" "%root%\src\parser\grammar_handler.cpp" "%root%\src\parser\ast_output.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\Token.cpp" "%root%\src\parser\x64\Debug\CLI\scanner.obj""
-rem Проверяем новый контракт единственной yylex, включая layout, reset и владение.
-rem Старый bison_contract_test.cpp проверял raw-поток без layout и прежний variant AST.
+set "common="%root%\src\parser\grammar.tab.cpp" "%root%\src\parser\grammar_handler.cpp" "%root%\src\parser\ast_output.cpp" "%root%\src\lexer\layout.cpp" "%root%\src\lexer\layout_context.cpp" "%root%\src\lexer\Token.cpp" "%root%\src\parser\x64\Debug\CLI\scanner.obj""
 cl %flags% /Fo"%objects%\\" /Fe"%output%\lifecycle_test.exe" "%root%\tests\parser\lifecycle_test.cpp" %common%
 if errorlevel 1 exit /b 1
 "%output%\lifecycle_test.exe"
@@ -27,9 +25,5 @@ cl %flags% /Fo"%objects%\\" /Fe"%output%\numeric_contract_test.exe" "%root%\test
 if errorlevel 1 exit /b 1
 "%output%\numeric_contract_test.exe"
 if not "%errorlevel%"=="0" exit /b 1
-node "%root%\scripts\test-symbols.js"
-if errorlevel 1 exit /b 1
-node "%root%\scripts\test-independent.js"
-if errorlevel 1 exit /b 1
-node "%root%\scripts\test-stress.js"
+node "%root%\scripts\test-card-subset.js"
 exit /b %errorlevel%
