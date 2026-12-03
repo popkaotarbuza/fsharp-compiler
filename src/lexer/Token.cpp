@@ -158,14 +158,14 @@ void printToken(const Token& token, std::ostream& out)
                 out << ": false";
                 break;
             case INT_LITERAL: {
-                const IntLiteral& integer = *token.semanticValue.integer;
+                const IntLiteral& integer = token.semanticValue.integer;
                 out << ": ";
                 if (integer.requiresUnaryMinus) out << "2147483648";
                 else out << std::dec << integer.value;
                 break;
             }
             case FLOAT64_LITERAL:
-                out << ": " << std::defaultfloat << std::setprecision(17) << token.semanticValue.floating->doubleValue;
+                out << ": " << std::defaultfloat << std::setprecision(17) << token.semanticValue.floating;
                 break;
             default:
                 const std::string name = tokenName(token.kind);
@@ -195,12 +195,6 @@ void destroyToken(Token& token)
         case RESERVED_WORD:
         case STRING_LITERAL:
             delete token.semanticValue.text;
-            break;
-        case INT_LITERAL:
-            delete token.semanticValue.integer;
-            break;
-        case FLOAT64_LITERAL:
-            delete token.semanticValue.floating;
             break;
         default: 
             break;

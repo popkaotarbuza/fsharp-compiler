@@ -29,8 +29,7 @@
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
     bool validateIntegerLiterals();
     std::string takeText(std::string* text);
-    IntLiteral takeInteger(IntLiteral* integer, const YYLTYPE& location);
-    FloatLiteral takeFloat(FloatLiteral* floating);
+    IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location);
     void deleteSequence(SequenceList* sequence);
 }
 
@@ -39,8 +38,8 @@
     std::string* text;
     char character;
 
-    IntLiteral* integer;
-    FloatLiteral* floating;
+    IntLiteral integer;
+    double floating;
 
     Expression* exprValue;
     Pattern* patternValue;
@@ -152,7 +151,6 @@
 
 %destructor { delete $$; } <text>
 %destructor { delete $$; } <id>
-%destructor { delete $$; } <integer> <floating>
 %destructor { delete $$; } <exprValue> <patternValue> <typeValue> <declarationValue> <bindingValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue> <matchCaseValue>
 %destructor { deleteNodeList($$); } <declarationsValue> <bindingsValue> <parametersValue> <expressionsValue> <membersValue> <casesValue>
 %destructor { deleteSequence($$); } <sequenceValue>
@@ -511,7 +509,7 @@ numeric_literal:
         $$ = Expression::intVal(takeInteger($1, @1));
     }
     | FLOAT64_LITERAL {
-        $$ = Expression::floatVal(takeFloat($1));
+        $$ = Expression::floatVal($1);
     }
 ;
 

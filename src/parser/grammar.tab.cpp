@@ -259,11 +259,10 @@ typedef enum yysymbol_kind_t yysymbol_kind_t;
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
     bool validateIntegerLiterals();
     std::string takeText(std::string* text);
-    IntLiteral takeInteger(IntLiteral* integer, const YYLTYPE& location);
-    FloatLiteral takeFloat(FloatLiteral* floating);
+    IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location);
     void deleteSequence(SequenceList* sequence);
 
-#line 267 "src/parser/grammar.tab.cpp"
+#line 266 "src/parser/grammar.tab.cpp"
 
 #ifdef short
 # undef short
@@ -632,25 +631,25 @@ static const yytype_int8 yytranslate[] =
 /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_int16 yyrline[] =
 {
-       0,   169,   169,   185,   188,   192,   195,   199,   207,   210,
-     211,   214,   217,   220,   226,   227,   235,   238,   241,   247,
-     257,   260,   266,   269,   276,   282,   288,   289,   295,   298,
-     302,   305,   312,   315,   318,   321,   328,   331,   337,   340,
-     343,   349,   352,   362,   363,   366,   374,   382,   385,   388,
-     391,   394,   397,   400,   403,   406,   409,   412,   415,   418,
-     421,   424,   430,   431,   434,   440,   443,   449,   450,   453,
-     456,   459,   471,   474,   475,   478,   482,   485,   488,   494,
-     495,   498,   501,   504,   510,   513,   521,   524,   527,   533,
-     536,   543,   549,   552,   558,   561,   567,   568,   574,   577,
-     587,   590,   597,   598,   601,   604,   607,   610,   613,   616,
-     619,   622,   625,   631,   632,   638,   639,   643,   649,   650,
-     654,   657,   664,   667,   673,   674,   678,   681,   688,   691,
-     692,   696,   697,   701,   704,   708,   716,   717,   723,   726,
-     729,   732,   736,   739,   742,   746,   755,   756,   762,   763,
-     769,   770,   776,   779,   782,   791,   794,   797,   803,   806,
-     809,   816,   819,   824,   830,   833,   839,   842,   849,   855,
-     858,   861,   868,   874,   877,   878,   881,   884,   890,   891,
-     895,   896,   902,   905,   908,   914,   915,   922
+       0,   167,   167,   183,   186,   190,   193,   197,   205,   208,
+     209,   212,   215,   218,   224,   225,   233,   236,   239,   245,
+     255,   258,   264,   267,   274,   280,   286,   287,   293,   296,
+     300,   303,   310,   313,   316,   319,   326,   329,   335,   338,
+     341,   347,   350,   360,   361,   364,   372,   380,   383,   386,
+     389,   392,   395,   398,   401,   404,   407,   410,   413,   416,
+     419,   422,   428,   429,   432,   438,   441,   447,   448,   451,
+     454,   457,   469,   472,   473,   476,   480,   483,   486,   492,
+     493,   496,   499,   502,   508,   511,   519,   522,   525,   531,
+     534,   541,   547,   550,   556,   559,   565,   566,   572,   575,
+     585,   588,   595,   596,   599,   602,   605,   608,   611,   614,
+     617,   620,   623,   629,   630,   636,   637,   641,   647,   648,
+     652,   655,   662,   665,   671,   672,   676,   679,   686,   689,
+     690,   694,   695,   699,   702,   706,   714,   715,   721,   724,
+     727,   730,   734,   737,   740,   744,   753,   754,   760,   761,
+     767,   768,   774,   777,   780,   789,   792,   795,   801,   804,
+     807,   814,   817,   822,   828,   831,   837,   840,   847,   853,
+     856,   859,   866,   872,   875,   876,   879,   882,   888,   889,
+     893,   894,   900,   903,   906,   912,   913,   920
 };
 #endif
 
@@ -1858,370 +1857,358 @@ yydestruct (const char *yymsg,
   YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN
   switch (yykind)
     {
-    case YYSYMBOL_INT_LITERAL: /* INT_LITERAL  */
-#line 155 "src/parser/grammar.y"
-            { delete ((*yyvaluep).integer); }
-#line 1865 "src/parser/grammar.tab.cpp"
-        break;
-
-    case YYSYMBOL_FLOAT64_LITERAL: /* FLOAT64_LITERAL  */
-#line 155 "src/parser/grammar.y"
-            { delete ((*yyvaluep).floating); }
-#line 1871 "src/parser/grammar.tab.cpp"
-        break;
-
     case YYSYMBOL_IDENTIFIER: /* IDENTIFIER  */
-#line 154 "src/parser/grammar.y"
+#line 153 "src/parser/grammar.y"
             { delete ((*yyvaluep).id); }
-#line 1877 "src/parser/grammar.tab.cpp"
+#line 1864 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_STRING_LITERAL: /* STRING_LITERAL  */
-#line 153 "src/parser/grammar.y"
+#line 152 "src/parser/grammar.y"
             { delete ((*yyvaluep).text); }
-#line 1883 "src/parser/grammar.tab.cpp"
+#line 1870 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_RESERVED_WORD: /* RESERVED_WORD  */
-#line 153 "src/parser/grammar.y"
+#line 152 "src/parser/grammar.y"
             { delete ((*yyvaluep).text); }
-#line 1889 "src/parser/grammar.tab.cpp"
+#line 1876 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_declarations: /* declarations  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).declarationsValue)); }
-#line 1895 "src/parser/grammar.tab.cpp"
+#line 1882 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_declaration_items: /* declaration_items  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).declarationsValue)); }
-#line 1901 "src/parser/grammar.tab.cpp"
+#line 1888 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_declaration: /* declaration  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).declarationValue); }
-#line 1907 "src/parser/grammar.tab.cpp"
+#line 1894 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_qualified_name: /* qualified_name  */
-#line 153 "src/parser/grammar.y"
+#line 152 "src/parser/grammar.y"
             { delete ((*yyvaluep).text); }
-#line 1913 "src/parser/grammar.tab.cpp"
+#line 1900 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_binding_group: /* binding_group  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).bindingGroupValue); }
-#line 1919 "src/parser/grammar.tab.cpp"
+#line 1906 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_bindings: /* bindings  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).bindingsValue)); }
-#line 1925 "src/parser/grammar.tab.cpp"
+#line 1912 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_binding: /* binding  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).bindingValue); }
-#line 1931 "src/parser/grammar.tab.cpp"
+#line 1918 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_resource_binding: /* resource_binding  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).declarationValue); }
-#line 1937 "src/parser/grammar.tab.cpp"
+#line 1924 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_parameters_opt: /* parameters_opt  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).parametersValue)); }
-#line 1943 "src/parser/grammar.tab.cpp"
+#line 1930 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_parameters: /* parameters  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).parametersValue)); }
-#line 1949 "src/parser/grammar.tab.cpp"
+#line 1936 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_parameter: /* parameter  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).parameterValue); }
-#line 1955 "src/parser/grammar.tab.cpp"
+#line 1942 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_parameter_fields: /* parameter_fields  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).parameterValue); }
-#line 1961 "src/parser/grammar.tab.cpp"
+#line 1948 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_parameter_field: /* parameter_field  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).parameterValue); }
-#line 1967 "src/parser/grammar.tab.cpp"
+#line 1954 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_result_type_opt: /* result_type_opt  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeValue); }
-#line 1973 "src/parser/grammar.tab.cpp"
+#line 1960 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_expr: /* expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 1979 "src/parser/grammar.tab.cpp"
+#line 1966 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_application_expr: /* application_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 1985 "src/parser/grammar.tab.cpp"
+#line 1972 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_signed_argument: /* signed_argument  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 1991 "src/parser/grammar.tab.cpp"
+#line 1978 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_postfix_expr: /* postfix_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 1997 "src/parser/grammar.tab.cpp"
+#line 1984 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_atom_expr: /* atom_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2003 "src/parser/grammar.tab.cpp"
+#line 1990 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_literal: /* literal  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2009 "src/parser/grammar.tab.cpp"
+#line 1996 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_numeric_literal: /* numeric_literal  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2015 "src/parser/grammar.tab.cpp"
+#line 2002 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_else_opt: /* else_opt  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2021 "src/parser/grammar.tab.cpp"
+#line 2008 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_match_cases: /* match_cases  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).casesValue)); }
-#line 2027 "src/parser/grammar.tab.cpp"
+#line 2014 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_match_case: /* match_case  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).matchCaseValue); }
-#line 2033 "src/parser/grammar.tab.cpp"
+#line 2020 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_guard_opt: /* guard_opt  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2039 "src/parser/grammar.tab.cpp"
+#line 2026 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_for_source: /* for_source  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2045 "src/parser/grammar.tab.cpp"
+#line 2032 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_for_pattern: /* for_pattern  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).patternValue); }
-#line 2051 "src/parser/grammar.tab.cpp"
+#line 2038 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_body: /* body  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2057 "src/parser/grammar.tab.cpp"
+#line 2044 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_body_item: /* body_item  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2063 "src/parser/grammar.tab.cpp"
+#line 2050 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_sequence_expr: /* sequence_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2069 "src/parser/grammar.tab.cpp"
+#line 2056 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_sequence_end: /* sequence_end  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2075 "src/parser/grammar.tab.cpp"
+#line 2062 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_local_binding_expr: /* local_binding_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2081 "src/parser/grammar.tab.cpp"
+#line 2068 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_local_declaration: /* local_declaration  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).declarationValue); }
-#line 2087 "src/parser/grammar.tab.cpp"
+#line 2074 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_sequence_prefix: /* sequence_prefix  */
-#line 158 "src/parser/grammar.y"
+#line 156 "src/parser/grammar.y"
             { deleteSequence(((*yyvaluep).sequenceValue)); }
-#line 2093 "src/parser/grammar.tab.cpp"
+#line 2080 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_sequence_item: /* sequence_item  */
-#line 159 "src/parser/grammar.y"
+#line 157 "src/parser/grammar.y"
             { delete ((*yyvaluep).sequenceItemValue).expr; delete ((*yyvaluep).sequenceItemValue).localDeclaration; }
-#line 2099 "src/parser/grammar.tab.cpp"
+#line 2086 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_elements: /* elements  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).expressionsValue)); }
-#line 2105 "src/parser/grammar.tab.cpp"
+#line 2092 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_elements_opt: /* elements_opt  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).expressionsValue)); }
-#line 2111 "src/parser/grammar.tab.cpp"
+#line 2098 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_call_argument: /* call_argument  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2117 "src/parser/grammar.tab.cpp"
+#line 2104 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_pattern: /* pattern  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).patternValue); }
-#line 2123 "src/parser/grammar.tab.cpp"
+#line 2110 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_atomic_pattern: /* atomic_pattern  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).patternValue); }
-#line 2129 "src/parser/grammar.tab.cpp"
+#line 2116 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_type_expr: /* type_expr  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeValue); }
-#line 2135 "src/parser/grammar.tab.cpp"
+#line 2122 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_tuple_type: /* tuple_type  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeValue); }
-#line 2141 "src/parser/grammar.tab.cpp"
+#line 2128 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_postfix_type: /* postfix_type  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeValue); }
-#line 2147 "src/parser/grammar.tab.cpp"
+#line 2134 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_atomic_type: /* atomic_type  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeValue); }
-#line 2153 "src/parser/grammar.tab.cpp"
+#line 2140 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_type_declaration: /* type_declaration  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).typeDeclarationValue); }
-#line 2159 "src/parser/grammar.tab.cpp"
+#line 2146 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_enum_cases: /* enum_cases  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).membersValue)); }
-#line 2165 "src/parser/grammar.tab.cpp"
+#line 2152 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_enum_case: /* enum_case  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).memberValue); }
-#line 2171 "src/parser/grammar.tab.cpp"
+#line 2158 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_constructor_parameters: /* constructor_parameters  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).parametersValue)); }
-#line 2177 "src/parser/grammar.tab.cpp"
+#line 2164 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_constructor_fields: /* constructor_fields  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).parametersValue)); }
-#line 2183 "src/parser/grammar.tab.cpp"
+#line 2170 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_constructor_field: /* constructor_field  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).parameterValue); }
-#line 2189 "src/parser/grammar.tab.cpp"
+#line 2176 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_class_members: /* class_members  */
-#line 157 "src/parser/grammar.y"
+#line 155 "src/parser/grammar.y"
             { deleteNodeList(((*yyvaluep).membersValue)); }
-#line 2195 "src/parser/grammar.tab.cpp"
+#line 2182 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_inheritance: /* inheritance  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).memberValue); }
-#line 2201 "src/parser/grammar.tab.cpp"
+#line 2188 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_class_member: /* class_member  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).memberValue); }
-#line 2207 "src/parser/grammar.tab.cpp"
+#line 2194 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_constructor_body: /* constructor_body  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).exprValue); }
-#line 2213 "src/parser/grammar.tab.cpp"
+#line 2200 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_member_name: /* member_name  */
-#line 153 "src/parser/grammar.y"
+#line 152 "src/parser/grammar.y"
             { delete ((*yyvaluep).text); }
-#line 2219 "src/parser/grammar.tab.cpp"
+#line 2206 "src/parser/grammar.tab.cpp"
         break;
 
     case YYSYMBOL_member_definition: /* member_definition  */
-#line 156 "src/parser/grammar.y"
+#line 154 "src/parser/grammar.y"
             { delete ((*yyvaluep).memberValue); }
-#line 2225 "src/parser/grammar.tab.cpp"
+#line 2212 "src/parser/grammar.tab.cpp"
         break;
 
       default:
@@ -2316,10 +2303,10 @@ yyparse (void)
 
 
 /* User initialization code.  */
-#line 162 "src/parser/grammar.y"
+#line 160 "src/parser/grammar.y"
 { resetParser(); }
 
-#line 2323 "src/parser/grammar.tab.cpp"
+#line 2310 "src/parser/grammar.tab.cpp"
 
   yylsp[0] = yylloc;
   goto yysetstate;
@@ -2537,7 +2524,7 @@ yyreduce:
     switch (yyn)
       {
   case 2: /* program: declarations  */
-#line 169 "src/parser/grammar.y"
+#line 167 "src/parser/grammar.y"
                  {
         if (lexerIsFailed()) {
             deleteNodeList((yyvsp[0].declarationsValue));
@@ -2549,126 +2536,126 @@ yyreduce:
             programRoot = Program::create((yyvsp[0].declarationsValue));
         }
     }
-#line 2553 "src/parser/grammar.tab.cpp"
+#line 2540 "src/parser/grammar.tab.cpp"
     break;
 
   case 3: /* declarations: %empty  */
-#line 185 "src/parser/grammar.y"
+#line 183 "src/parser/grammar.y"
            {
         (yyval.declarationsValue) = new DeclarationList();
     }
-#line 2561 "src/parser/grammar.tab.cpp"
+#line 2548 "src/parser/grammar.tab.cpp"
     break;
 
   case 5: /* declaration_items: declaration  */
-#line 192 "src/parser/grammar.y"
+#line 190 "src/parser/grammar.y"
                 {
         (yyval.declarationsValue) = new DeclarationList({(yyvsp[0].declarationValue)});
     }
-#line 2569 "src/parser/grammar.tab.cpp"
+#line 2556 "src/parser/grammar.tab.cpp"
     break;
 
   case 6: /* declaration_items: declaration_items "$sep" declaration  */
-#line 195 "src/parser/grammar.y"
+#line 193 "src/parser/grammar.y"
                                            {
         (yyvsp[-2].declarationsValue)->push_back((yyvsp[0].declarationValue));
         (yyval.declarationsValue) = (yyvsp[-2].declarationsValue);
     }
-#line 2578 "src/parser/grammar.tab.cpp"
+#line 2565 "src/parser/grammar.tab.cpp"
     break;
 
   case 7: /* declaration_items: declaration_items "$sep" error "$sep" declaration  */
-#line 199 "src/parser/grammar.y"
+#line 197 "src/parser/grammar.y"
                                                         {
         (yyvsp[-4].declarationsValue)->push_back((yyvsp[0].declarationValue));
         (yyval.declarationsValue) = (yyvsp[-4].declarationsValue);
         yyerrok;
     }
-#line 2588 "src/parser/grammar.tab.cpp"
+#line 2575 "src/parser/grammar.tab.cpp"
     break;
 
   case 8: /* declaration: binding_group  */
-#line 207 "src/parser/grammar.y"
+#line 205 "src/parser/grammar.y"
                   {
         (yyval.declarationValue) = (yyvsp[0].bindingGroupValue);
     }
-#line 2596 "src/parser/grammar.tab.cpp"
+#line 2583 "src/parser/grammar.tab.cpp"
     break;
 
   case 10: /* declaration: type_declaration  */
-#line 211 "src/parser/grammar.y"
+#line 209 "src/parser/grammar.y"
                        {
         (yyval.declarationValue) = (yyvsp[0].typeDeclarationValue);
     }
-#line 2604 "src/parser/grammar.tab.cpp"
+#line 2591 "src/parser/grammar.tab.cpp"
     break;
 
   case 11: /* declaration: KW_EXCEPTION IDENTIFIER  */
-#line 214 "src/parser/grammar.y"
+#line 212 "src/parser/grammar.y"
                               {
         (yyval.declarationValue) = Declaration::exception(takeText((yyvsp[0].id)));
     }
-#line 2612 "src/parser/grammar.tab.cpp"
+#line 2599 "src/parser/grammar.tab.cpp"
     break;
 
   case 12: /* declaration: body_item  */
-#line 217 "src/parser/grammar.y"
+#line 215 "src/parser/grammar.y"
                 {
         (yyval.declarationValue) = Declaration::expressionDecl((yyvsp[0].exprValue));
     }
-#line 2620 "src/parser/grammar.tab.cpp"
+#line 2607 "src/parser/grammar.tab.cpp"
     break;
 
   case 13: /* declaration: local_binding_expr  */
-#line 220 "src/parser/grammar.y"
+#line 218 "src/parser/grammar.y"
                          {
         (yyval.declarationValue) = Declaration::expressionDecl((yyvsp[0].exprValue));
     }
-#line 2628 "src/parser/grammar.tab.cpp"
+#line 2615 "src/parser/grammar.tab.cpp"
     break;
 
   case 14: /* qualified_name: IDENTIFIER  */
-#line 226 "src/parser/grammar.y"
+#line 224 "src/parser/grammar.y"
                { (yyval.text) = (yyvsp[0].id); }
-#line 2634 "src/parser/grammar.tab.cpp"
+#line 2621 "src/parser/grammar.tab.cpp"
     break;
 
   case 15: /* qualified_name: qualified_name "." IDENTIFIER  */
-#line 227 "src/parser/grammar.y"
+#line 225 "src/parser/grammar.y"
                                     {
         (yyvsp[-2].text)->append(".").append(*(yyvsp[0].id));
         delete (yyvsp[0].id);
         (yyval.text) = (yyvsp[-2].text);
     }
-#line 2644 "src/parser/grammar.tab.cpp"
+#line 2631 "src/parser/grammar.tab.cpp"
     break;
 
   case 16: /* access_opt: %empty  */
-#line 235 "src/parser/grammar.y"
+#line 233 "src/parser/grammar.y"
            {
         (yyval.flags) = 0;
     }
-#line 2652 "src/parser/grammar.tab.cpp"
+#line 2639 "src/parser/grammar.tab.cpp"
     break;
 
   case 17: /* access_opt: KW_PRIVATE  */
-#line 238 "src/parser/grammar.y"
+#line 236 "src/parser/grammar.y"
                  {
         (yyval.flags) = Private;
     }
-#line 2660 "src/parser/grammar.tab.cpp"
+#line 2647 "src/parser/grammar.tab.cpp"
     break;
 
   case 18: /* access_opt: KW_PUBLIC  */
-#line 241 "src/parser/grammar.y"
+#line 239 "src/parser/grammar.y"
                 {
         (yyval.flags) = Public;
     }
-#line 2668 "src/parser/grammar.tab.cpp"
+#line 2655 "src/parser/grammar.tab.cpp"
     break;
 
   case 19: /* binding_group: KW_LET rec_opt bindings  */
-#line 247 "src/parser/grammar.y"
+#line 245 "src/parser/grammar.y"
                             {
         if (!validateBindingGroup(*(yyvsp[0].bindingsValue), (yyvsp[-1].flags), (yylsp[-2]))) {
             deleteNodeList((yyvsp[0].bindingsValue));
@@ -2676,190 +2663,203 @@ yyreduce:
         }
         (yyval.bindingGroupValue) = BindingGroup::create((yyvsp[0].bindingsValue), (yyvsp[-1].flags));
     }
-#line 2680 "src/parser/grammar.tab.cpp"
+#line 2667 "src/parser/grammar.tab.cpp"
     break;
 
   case 20: /* rec_opt: %empty  */
-#line 257 "src/parser/grammar.y"
+#line 255 "src/parser/grammar.y"
            {
         (yyval.flags) = 0;
     }
-#line 2688 "src/parser/grammar.tab.cpp"
+#line 2675 "src/parser/grammar.tab.cpp"
     break;
 
   case 21: /* rec_opt: KW_REC  */
-#line 260 "src/parser/grammar.y"
+#line 258 "src/parser/grammar.y"
              {
         (yyval.flags) = Recursive;
     }
-#line 2696 "src/parser/grammar.tab.cpp"
+#line 2683 "src/parser/grammar.tab.cpp"
     break;
 
   case 22: /* bindings: binding  */
-#line 266 "src/parser/grammar.y"
+#line 264 "src/parser/grammar.y"
             {
         (yyval.bindingsValue) = new BindingList({(yyvsp[0].bindingValue)});
     }
-#line 2704 "src/parser/grammar.tab.cpp"
+#line 2691 "src/parser/grammar.tab.cpp"
     break;
 
   case 23: /* bindings: bindings KW_AND binding  */
-#line 269 "src/parser/grammar.y"
+#line 267 "src/parser/grammar.y"
                               {
         (yyvsp[-2].bindingsValue)->push_back((yyvsp[0].bindingValue));
         (yyval.bindingsValue) = (yyvsp[-2].bindingsValue);
     }
-#line 2713 "src/parser/grammar.tab.cpp"
+#line 2700 "src/parser/grammar.tab.cpp"
     break;
 
   case 24: /* binding: binding_modifiers IDENTIFIER parameters_opt result_type_opt "=" body  */
-#line 276 "src/parser/grammar.y"
+#line 274 "src/parser/grammar.y"
                                                                          {
         (yyval.bindingValue) = Binding::create(takeText((yyvsp[-4].id)), (yyvsp[-3].parametersValue), (yyvsp[-2].typeValue), (yyvsp[0].exprValue), (yyvsp[-5].flags));
     }
-#line 2721 "src/parser/grammar.tab.cpp"
+#line 2708 "src/parser/grammar.tab.cpp"
     break;
 
   case 25: /* resource_binding: KW_USE IDENTIFIER result_type_opt "=" body  */
-#line 282 "src/parser/grammar.y"
+#line 280 "src/parser/grammar.y"
                                                {
         (yyval.declarationValue) = Declaration::resource(takeText((yyvsp[-3].id)), (yyvsp[-2].typeValue), (yyvsp[0].exprValue));
     }
-#line 2729 "src/parser/grammar.tab.cpp"
+#line 2716 "src/parser/grammar.tab.cpp"
     break;
 
   case 27: /* binding_modifiers: KW_MUTABLE access_opt  */
-#line 289 "src/parser/grammar.y"
+#line 287 "src/parser/grammar.y"
                             {
         (yyval.flags) = (yyvsp[0].flags) | Mutable;
     }
-#line 2737 "src/parser/grammar.tab.cpp"
+#line 2724 "src/parser/grammar.tab.cpp"
     break;
 
   case 28: /* parameters_opt: %empty  */
-#line 295 "src/parser/grammar.y"
+#line 293 "src/parser/grammar.y"
            {
         (yyval.parametersValue) = new ParameterList();
     }
-#line 2745 "src/parser/grammar.tab.cpp"
+#line 2732 "src/parser/grammar.tab.cpp"
     break;
 
   case 30: /* parameters: parameter  */
-#line 302 "src/parser/grammar.y"
+#line 300 "src/parser/grammar.y"
               {
         (yyval.parametersValue) = new ParameterList({(yyvsp[0].parameterValue)});
     }
-#line 2753 "src/parser/grammar.tab.cpp"
+#line 2740 "src/parser/grammar.tab.cpp"
     break;
 
   case 31: /* parameters: parameters parameter  */
-#line 305 "src/parser/grammar.y"
+#line 303 "src/parser/grammar.y"
                            {
         (yyvsp[-1].parametersValue)->push_back((yyvsp[0].parameterValue));
         (yyval.parametersValue) = (yyvsp[-1].parametersValue);
     }
-#line 2762 "src/parser/grammar.tab.cpp"
+#line 2749 "src/parser/grammar.tab.cpp"
     break;
 
   case 32: /* parameter: IDENTIFIER  */
-#line 312 "src/parser/grammar.y"
+#line 310 "src/parser/grammar.y"
                {
         (yyval.parameterValue) = Parameter::name(takeText((yyvsp[0].id)));
     }
-#line 2770 "src/parser/grammar.tab.cpp"
+#line 2757 "src/parser/grammar.tab.cpp"
     break;
 
   case 33: /* parameter: "_"  */
-#line 315 "src/parser/grammar.y"
+#line 313 "src/parser/grammar.y"
           {
         (yyval.parameterValue) = Parameter::wildcard();
     }
-#line 2778 "src/parser/grammar.tab.cpp"
+#line 2765 "src/parser/grammar.tab.cpp"
     break;
 
   case 34: /* parameter: "(" ")"  */
-#line 318 "src/parser/grammar.y"
+#line 316 "src/parser/grammar.y"
               {
         (yyval.parameterValue) = Parameter::unit();
     }
-#line 2786 "src/parser/grammar.tab.cpp"
+#line 2773 "src/parser/grammar.tab.cpp"
     break;
 
   case 35: /* parameter: "(" parameter_fields ")"  */
-#line 321 "src/parser/grammar.y"
+#line 319 "src/parser/grammar.y"
                                {
         (yyval.parameterValue) = (yyvsp[-1].parameterValue);
         (yyval.parameterValue)->flags |= Parenthesized;
     }
-#line 2795 "src/parser/grammar.tab.cpp"
+#line 2782 "src/parser/grammar.tab.cpp"
     break;
 
   case 36: /* parameter_fields: parameter_field  */
-#line 328 "src/parser/grammar.y"
+#line 326 "src/parser/grammar.y"
                     {
         (yyval.parameterValue) = (yyvsp[0].parameterValue);
     }
-#line 2803 "src/parser/grammar.tab.cpp"
+#line 2790 "src/parser/grammar.tab.cpp"
     break;
 
   case 37: /* parameter_fields: parameter_fields "," parameter_field  */
-#line 331 "src/parser/grammar.y"
+#line 329 "src/parser/grammar.y"
                                            {
         (yyval.parameterValue) = Parameter::tuple((yyvsp[-2].parameterValue), (yyvsp[0].parameterValue));
     }
-#line 2811 "src/parser/grammar.tab.cpp"
+#line 2798 "src/parser/grammar.tab.cpp"
     break;
 
   case 38: /* parameter_field: IDENTIFIER  */
-#line 337 "src/parser/grammar.y"
+#line 335 "src/parser/grammar.y"
                {
         (yyval.parameterValue) = Parameter::name(takeText((yyvsp[0].id)));
     }
-#line 2819 "src/parser/grammar.tab.cpp"
+#line 2806 "src/parser/grammar.tab.cpp"
     break;
 
   case 39: /* parameter_field: IDENTIFIER ":" type_expr  */
-#line 340 "src/parser/grammar.y"
+#line 338 "src/parser/grammar.y"
                                {
         (yyval.parameterValue) = Parameter::name(takeText((yyvsp[-2].id)), (yyvsp[0].typeValue));
     }
-#line 2827 "src/parser/grammar.tab.cpp"
+#line 2814 "src/parser/grammar.tab.cpp"
     break;
 
   case 40: /* parameter_field: "_"  */
-#line 343 "src/parser/grammar.y"
+#line 341 "src/parser/grammar.y"
           {
         (yyval.parameterValue) = Parameter::wildcard();
     }
-#line 2835 "src/parser/grammar.tab.cpp"
+#line 2822 "src/parser/grammar.tab.cpp"
     break;
 
   case 41: /* result_type_opt: %empty  */
-#line 349 "src/parser/grammar.y"
+#line 347 "src/parser/grammar.y"
            {
         (yyval.typeValue) = nullptr;
     }
-#line 2843 "src/parser/grammar.tab.cpp"
+#line 2830 "src/parser/grammar.tab.cpp"
     break;
 
   case 42: /* result_type_opt: ":" type_expr  */
-#line 352 "src/parser/grammar.y"
+#line 350 "src/parser/grammar.y"
                     {
         (yyval.typeValue) = (yyvsp[0].typeValue);
     }
-#line 2851 "src/parser/grammar.tab.cpp"
+#line 2838 "src/parser/grammar.tab.cpp"
     break;
 
   case 44: /* expr: expr "," expr  */
-#line 363 "src/parser/grammar.y"
+#line 361 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::tuple((yyvsp[-2].exprValue), (yyvsp[0].exprValue));
+    }
+#line 2846 "src/parser/grammar.tab.cpp"
+    break;
+
+  case 45: /* expr: expr "<-" expr  */
+#line 364 "src/parser/grammar.y"
+                     {
+        if (!validateAssignmentTarget((yyvsp[-2].exprValue), (yylsp[-2]))) {
+            delete (yyvsp[-2].exprValue);
+            delete (yyvsp[0].exprValue);
+            YYERROR;
+        }
+        (yyval.exprValue) = Expression::assign((yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
 #line 2859 "src/parser/grammar.tab.cpp"
     break;
 
-  case 45: /* expr: expr "<-" expr  */
-#line 366 "src/parser/grammar.y"
+  case 46: /* expr: expr "<-" body  */
+#line 372 "src/parser/grammar.y"
                      {
         if (!validateAssignmentTarget((yyvsp[-2].exprValue), (yylsp[-2]))) {
             delete (yyvsp[-2].exprValue);
@@ -2871,197 +2871,184 @@ yyreduce:
 #line 2872 "src/parser/grammar.tab.cpp"
     break;
 
-  case 46: /* expr: expr "<-" body  */
-#line 374 "src/parser/grammar.y"
-                     {
-        if (!validateAssignmentTarget((yyvsp[-2].exprValue), (yylsp[-2]))) {
-            delete (yyvsp[-2].exprValue);
-            delete (yyvsp[0].exprValue);
-            YYERROR;
-        }
-        (yyval.exprValue) = Expression::assign((yyvsp[-2].exprValue), (yyvsp[0].exprValue));
-    }
-#line 2885 "src/parser/grammar.tab.cpp"
-    break;
-
   case 47: /* expr: expr "||" expr  */
-#line 382 "src/parser/grammar.y"
+#line 380 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::BooleanOr, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2893 "src/parser/grammar.tab.cpp"
+#line 2880 "src/parser/grammar.tab.cpp"
     break;
 
   case 48: /* expr: expr "&&" expr  */
-#line 385 "src/parser/grammar.y"
+#line 383 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::BooleanAnd, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2901 "src/parser/grammar.tab.cpp"
+#line 2888 "src/parser/grammar.tab.cpp"
     break;
 
   case 49: /* expr: expr "=" expr  */
-#line 388 "src/parser/grammar.y"
+#line 386 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Equal, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2909 "src/parser/grammar.tab.cpp"
+#line 2896 "src/parser/grammar.tab.cpp"
     break;
 
   case 50: /* expr: expr "<>" expr  */
-#line 391 "src/parser/grammar.y"
+#line 389 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::NotEqual, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2917 "src/parser/grammar.tab.cpp"
+#line 2904 "src/parser/grammar.tab.cpp"
     break;
 
   case 51: /* expr: expr "<" expr  */
-#line 394 "src/parser/grammar.y"
+#line 392 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Less, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2925 "src/parser/grammar.tab.cpp"
+#line 2912 "src/parser/grammar.tab.cpp"
     break;
 
   case 52: /* expr: expr "<=" expr  */
-#line 397 "src/parser/grammar.y"
+#line 395 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::LessEqual, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2933 "src/parser/grammar.tab.cpp"
+#line 2920 "src/parser/grammar.tab.cpp"
     break;
 
   case 53: /* expr: expr ">" expr  */
-#line 400 "src/parser/grammar.y"
+#line 398 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Greater, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2941 "src/parser/grammar.tab.cpp"
+#line 2928 "src/parser/grammar.tab.cpp"
     break;
 
   case 54: /* expr: expr ">=" expr  */
-#line 403 "src/parser/grammar.y"
+#line 401 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::GreaterEqual, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2949 "src/parser/grammar.tab.cpp"
+#line 2936 "src/parser/grammar.tab.cpp"
     break;
 
   case 55: /* expr: expr "+" expr  */
-#line 406 "src/parser/grammar.y"
+#line 404 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Add, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2957 "src/parser/grammar.tab.cpp"
+#line 2944 "src/parser/grammar.tab.cpp"
     break;
 
   case 56: /* expr: expr "-" expr  */
-#line 409 "src/parser/grammar.y"
+#line 407 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Subtract, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2965 "src/parser/grammar.tab.cpp"
+#line 2952 "src/parser/grammar.tab.cpp"
     break;
 
   case 57: /* expr: expr "*" expr  */
-#line 412 "src/parser/grammar.y"
+#line 410 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Multiply, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2973 "src/parser/grammar.tab.cpp"
+#line 2960 "src/parser/grammar.tab.cpp"
     break;
 
   case 58: /* expr: expr "/" expr  */
-#line 415 "src/parser/grammar.y"
+#line 413 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Divide, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2981 "src/parser/grammar.tab.cpp"
+#line 2968 "src/parser/grammar.tab.cpp"
     break;
 
   case 59: /* expr: expr "%" expr  */
-#line 418 "src/parser/grammar.y"
+#line 416 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = Expression::binOp(BinaryOperation::Modulo, (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 2989 "src/parser/grammar.tab.cpp"
+#line 2976 "src/parser/grammar.tab.cpp"
     break;
 
   case 60: /* expr: "-" expr  */
-#line 421 "src/parser/grammar.y"
+#line 419 "src/parser/grammar.y"
                            {
         (yyval.exprValue) = resolveNegatedLiteral((yyvsp[0].exprValue), (yylsp[-1]), (yylsp[0])) ? (yyvsp[0].exprValue) : Expression::unOp(UnaryOperation::Negate, (yyvsp[0].exprValue));
     }
-#line 2997 "src/parser/grammar.tab.cpp"
+#line 2984 "src/parser/grammar.tab.cpp"
     break;
 
   case 61: /* expr: "+" expr  */
-#line 424 "src/parser/grammar.y"
+#line 422 "src/parser/grammar.y"
                            {
         (yyval.exprValue) = Expression::unOp(UnaryOperation::Positive, (yyvsp[0].exprValue));
     }
-#line 3005 "src/parser/grammar.tab.cpp"
+#line 2992 "src/parser/grammar.tab.cpp"
     break;
 
   case 63: /* application_expr: application_expr postfix_expr  */
-#line 431 "src/parser/grammar.y"
+#line 429 "src/parser/grammar.y"
                                     {
         (yyval.exprValue) = Expression::apply((yyvsp[-1].exprValue), (yyvsp[0].exprValue));
     }
-#line 3013 "src/parser/grammar.tab.cpp"
+#line 3000 "src/parser/grammar.tab.cpp"
     break;
 
   case 64: /* application_expr: application_expr signed_argument  */
-#line 434 "src/parser/grammar.y"
+#line 432 "src/parser/grammar.y"
                                        {
         (yyval.exprValue) = Expression::apply((yyvsp[-1].exprValue), (yyvsp[0].exprValue));
     }
-#line 3021 "src/parser/grammar.tab.cpp"
+#line 3008 "src/parser/grammar.tab.cpp"
     break;
 
   case 65: /* signed_argument: ARG_MINUS postfix_expr  */
-#line 440 "src/parser/grammar.y"
+#line 438 "src/parser/grammar.y"
                            {
         (yyval.exprValue) = resolveNegatedLiteral((yyvsp[0].exprValue), (yylsp[-1]), (yylsp[0])) ? (yyvsp[0].exprValue) : Expression::unOp(UnaryOperation::Negate, (yyvsp[0].exprValue));
     }
-#line 3029 "src/parser/grammar.tab.cpp"
+#line 3016 "src/parser/grammar.tab.cpp"
     break;
 
   case 66: /* signed_argument: ARG_PLUS postfix_expr  */
-#line 443 "src/parser/grammar.y"
+#line 441 "src/parser/grammar.y"
                             {
         (yyval.exprValue) = Expression::unOp(UnaryOperation::Positive, (yyvsp[0].exprValue));
     }
-#line 3037 "src/parser/grammar.tab.cpp"
+#line 3024 "src/parser/grammar.tab.cpp"
     break;
 
   case 68: /* postfix_expr: KW_BASE "." IDENTIFIER  */
-#line 450 "src/parser/grammar.y"
+#line 448 "src/parser/grammar.y"
                              {
         (yyval.exprValue) = Expression::memberAccess(Expression::id("base"), takeText((yyvsp[0].id)));
     }
-#line 3045 "src/parser/grammar.tab.cpp"
+#line 3032 "src/parser/grammar.tab.cpp"
     break;
 
   case 69: /* postfix_expr: postfix_expr "$app" "(" call_argument ")"  */
-#line 453 "src/parser/grammar.y"
+#line 451 "src/parser/grammar.y"
                                                 {
         (yyval.exprValue) = Expression::call((yyvsp[-4].exprValue), (yyvsp[-1].exprValue));
     }
-#line 3053 "src/parser/grammar.tab.cpp"
+#line 3040 "src/parser/grammar.tab.cpp"
     break;
 
   case 70: /* postfix_expr: postfix_expr "." IDENTIFIER  */
-#line 456 "src/parser/grammar.y"
+#line 454 "src/parser/grammar.y"
                                   {
         (yyval.exprValue) = Expression::memberAccess((yyvsp[-2].exprValue), takeText((yyvsp[0].id)));
     }
-#line 3061 "src/parser/grammar.tab.cpp"
+#line 3048 "src/parser/grammar.tab.cpp"
     break;
 
   case 71: /* postfix_expr: postfix_expr "." "[" expr "]"  */
-#line 459 "src/parser/grammar.y"
+#line 457 "src/parser/grammar.y"
                                     {
         if ((yyvsp[-1].exprValue)->type == ExpressionType::Tuple && !((yyvsp[-1].exprValue)->flags & Parenthesized)) {
             delete (yyvsp[-4].exprValue);
@@ -3071,769 +3058,769 @@ yyreduce:
         }
         (yyval.exprValue) = Expression::index((yyvsp[-4].exprValue), (yyvsp[-1].exprValue));
     }
-#line 3075 "src/parser/grammar.tab.cpp"
+#line 3062 "src/parser/grammar.tab.cpp"
     break;
 
   case 72: /* atom_expr: IDENTIFIER  */
-#line 471 "src/parser/grammar.y"
+#line 469 "src/parser/grammar.y"
                {
         (yyval.exprValue) = Expression::id(takeText((yyvsp[0].id)));
     }
-#line 3083 "src/parser/grammar.tab.cpp"
+#line 3070 "src/parser/grammar.tab.cpp"
     break;
 
   case 74: /* atom_expr: "(" ")"  */
-#line 475 "src/parser/grammar.y"
+#line 473 "src/parser/grammar.y"
               {
         (yyval.exprValue) = Expression::unit();
     }
-#line 3091 "src/parser/grammar.tab.cpp"
+#line 3078 "src/parser/grammar.tab.cpp"
     break;
 
   case 75: /* atom_expr: "(" sequence_expr ")"  */
-#line 478 "src/parser/grammar.y"
+#line 476 "src/parser/grammar.y"
                             {
         (yyval.exprValue) = (yyvsp[-1].exprValue);
         (yyval.exprValue)->flags |= Parenthesized;
     }
-#line 3100 "src/parser/grammar.tab.cpp"
+#line 3087 "src/parser/grammar.tab.cpp"
     break;
 
   case 76: /* atom_expr: "(" expr ":" type_expr ")"  */
-#line 482 "src/parser/grammar.y"
+#line 480 "src/parser/grammar.y"
                                  {
         (yyval.exprValue) = Expression::annotation((yyvsp[-3].exprValue), (yyvsp[-1].typeValue));
     }
-#line 3108 "src/parser/grammar.tab.cpp"
+#line 3095 "src/parser/grammar.tab.cpp"
     break;
 
   case 77: /* atom_expr: "[|" elements_opt "|]"  */
-#line 485 "src/parser/grammar.y"
+#line 483 "src/parser/grammar.y"
                              {
         (yyval.exprValue) = Expression::array((yyvsp[-1].expressionsValue));
     }
-#line 3116 "src/parser/grammar.tab.cpp"
+#line 3103 "src/parser/grammar.tab.cpp"
     break;
 
   case 78: /* atom_expr: KW_NEW qualified_name constructor_call_open call_argument ")"  */
-#line 488 "src/parser/grammar.y"
+#line 486 "src/parser/grammar.y"
                                                                     {
         (yyval.exprValue) = Expression::makeNew(takeText((yyvsp[-3].text)), (yyvsp[-1].exprValue));
     }
-#line 3124 "src/parser/grammar.tab.cpp"
+#line 3111 "src/parser/grammar.tab.cpp"
     break;
 
   case 80: /* literal: STRING_LITERAL  */
-#line 495 "src/parser/grammar.y"
+#line 493 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::stringVal(takeText((yyvsp[0].text)));
     }
-#line 3132 "src/parser/grammar.tab.cpp"
+#line 3119 "src/parser/grammar.tab.cpp"
     break;
 
   case 81: /* literal: CHAR_LITERAL  */
-#line 498 "src/parser/grammar.y"
+#line 496 "src/parser/grammar.y"
                    {
         (yyval.exprValue) = Expression::charVal((yyvsp[0].character));
     }
-#line 3140 "src/parser/grammar.tab.cpp"
+#line 3127 "src/parser/grammar.tab.cpp"
     break;
 
   case 82: /* literal: BOOL_TRUE  */
-#line 501 "src/parser/grammar.y"
+#line 499 "src/parser/grammar.y"
                 {
         (yyval.exprValue) = Expression::boolVal(true);
     }
-#line 3148 "src/parser/grammar.tab.cpp"
+#line 3135 "src/parser/grammar.tab.cpp"
     break;
 
   case 83: /* literal: BOOL_FALSE  */
-#line 504 "src/parser/grammar.y"
+#line 502 "src/parser/grammar.y"
                  {
         (yyval.exprValue) = Expression::boolVal(false);
     }
-#line 3156 "src/parser/grammar.tab.cpp"
+#line 3143 "src/parser/grammar.tab.cpp"
     break;
 
   case 84: /* numeric_literal: INT_LITERAL  */
-#line 510 "src/parser/grammar.y"
+#line 508 "src/parser/grammar.y"
                 {
         (yyval.exprValue) = Expression::intVal(takeInteger((yyvsp[0].integer), (yylsp[0])));
     }
-#line 3164 "src/parser/grammar.tab.cpp"
+#line 3151 "src/parser/grammar.tab.cpp"
     break;
 
   case 85: /* numeric_literal: FLOAT64_LITERAL  */
-#line 513 "src/parser/grammar.y"
+#line 511 "src/parser/grammar.y"
                       {
-        (yyval.exprValue) = Expression::floatVal(takeFloat((yyvsp[0].floating)));
+        (yyval.exprValue) = Expression::floatVal((yyvsp[0].floating));
     }
-#line 3172 "src/parser/grammar.tab.cpp"
+#line 3159 "src/parser/grammar.tab.cpp"
     break;
 
   case 86: /* else_opt: %empty  */
-#line 521 "src/parser/grammar.y"
+#line 519 "src/parser/grammar.y"
            {
         (yyval.exprValue) = nullptr;
     }
-#line 3180 "src/parser/grammar.tab.cpp"
+#line 3167 "src/parser/grammar.tab.cpp"
     break;
 
   case 87: /* else_opt: KW_ELSE body  */
-#line 524 "src/parser/grammar.y"
+#line 522 "src/parser/grammar.y"
                    {
         (yyval.exprValue) = (yyvsp[0].exprValue);
     }
-#line 3188 "src/parser/grammar.tab.cpp"
+#line 3175 "src/parser/grammar.tab.cpp"
     break;
 
   case 88: /* else_opt: KW_ELIF expr KW_THEN body else_opt  */
-#line 527 "src/parser/grammar.y"
+#line 525 "src/parser/grammar.y"
                                          {
         (yyval.exprValue) = Expression::makeIf((yyvsp[-3].exprValue), (yyvsp[-1].exprValue), (yyvsp[0].exprValue));
     }
-#line 3196 "src/parser/grammar.tab.cpp"
+#line 3183 "src/parser/grammar.tab.cpp"
     break;
 
   case 89: /* match_cases: match_case  */
-#line 533 "src/parser/grammar.y"
+#line 531 "src/parser/grammar.y"
                {
         (yyval.casesValue) = new MatchCaseList({(yyvsp[0].matchCaseValue)});
     }
-#line 3204 "src/parser/grammar.tab.cpp"
+#line 3191 "src/parser/grammar.tab.cpp"
     break;
 
   case 90: /* match_cases: match_cases match_case  */
-#line 536 "src/parser/grammar.y"
+#line 534 "src/parser/grammar.y"
                              {
         (yyvsp[-1].casesValue)->push_back((yyvsp[0].matchCaseValue));
         (yyval.casesValue) = (yyvsp[-1].casesValue);
     }
-#line 3213 "src/parser/grammar.tab.cpp"
+#line 3200 "src/parser/grammar.tab.cpp"
     break;
 
   case 91: /* match_case: "|" pattern guard_opt "->" body  */
-#line 543 "src/parser/grammar.y"
+#line 541 "src/parser/grammar.y"
                                     {
         (yyval.matchCaseValue) = MatchCase::create((yyvsp[-3].patternValue), (yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 3221 "src/parser/grammar.tab.cpp"
+#line 3208 "src/parser/grammar.tab.cpp"
     break;
 
   case 92: /* guard_opt: %empty  */
-#line 549 "src/parser/grammar.y"
+#line 547 "src/parser/grammar.y"
            {
         (yyval.exprValue) = nullptr;
     }
-#line 3229 "src/parser/grammar.tab.cpp"
+#line 3216 "src/parser/grammar.tab.cpp"
     break;
 
   case 93: /* guard_opt: KW_WHEN expr  */
-#line 552 "src/parser/grammar.y"
+#line 550 "src/parser/grammar.y"
                    {
         (yyval.exprValue) = (yyvsp[0].exprValue);
     }
-#line 3237 "src/parser/grammar.tab.cpp"
+#line 3224 "src/parser/grammar.tab.cpp"
     break;
 
   case 94: /* direction: KW_TO  */
-#line 558 "src/parser/grammar.y"
+#line 556 "src/parser/grammar.y"
           {
         (yyval.flags) = 0;
     }
-#line 3245 "src/parser/grammar.tab.cpp"
+#line 3232 "src/parser/grammar.tab.cpp"
     break;
 
   case 95: /* direction: KW_DOWNTO  */
-#line 561 "src/parser/grammar.y"
+#line 559 "src/parser/grammar.y"
                 {
         (yyval.flags) = Descending;
     }
-#line 3253 "src/parser/grammar.tab.cpp"
+#line 3240 "src/parser/grammar.tab.cpp"
     break;
 
   case 97: /* for_source: expr ".." expr  */
-#line 568 "src/parser/grammar.y"
+#line 566 "src/parser/grammar.y"
                      {
         (yyval.exprValue) = Expression::range((yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 3261 "src/parser/grammar.tab.cpp"
+#line 3248 "src/parser/grammar.tab.cpp"
     break;
 
   case 98: /* for_pattern: IDENTIFIER  */
-#line 574 "src/parser/grammar.y"
+#line 572 "src/parser/grammar.y"
                {
         (yyval.patternValue) = Pattern::id(takeText((yyvsp[0].id)));
     }
-#line 3269 "src/parser/grammar.tab.cpp"
+#line 3256 "src/parser/grammar.tab.cpp"
     break;
 
   case 99: /* for_pattern: "_"  */
-#line 577 "src/parser/grammar.y"
+#line 575 "src/parser/grammar.y"
           {
         (yyval.patternValue) = Pattern::wildcard();
     }
-#line 3277 "src/parser/grammar.tab.cpp"
+#line 3264 "src/parser/grammar.tab.cpp"
     break;
 
   case 100: /* body: "$begin" sequence_expr "$end"  */
-#line 587 "src/parser/grammar.y"
+#line 585 "src/parser/grammar.y"
                                   {
         (yyval.exprValue) = (yyvsp[-1].exprValue);
     }
-#line 3285 "src/parser/grammar.tab.cpp"
+#line 3272 "src/parser/grammar.tab.cpp"
     break;
 
   case 101: /* body: "$begin" error "$end"  */
-#line 590 "src/parser/grammar.y"
+#line 588 "src/parser/grammar.y"
                             {
         (yyval.exprValue) = nullptr;
         yyerrok;
     }
-#line 3294 "src/parser/grammar.tab.cpp"
+#line 3281 "src/parser/grammar.tab.cpp"
     break;
 
   case 103: /* body_item: KW_DO body  */
-#line 598 "src/parser/grammar.y"
+#line 596 "src/parser/grammar.y"
                  {
         (yyval.exprValue) = Expression::makeDo((yyvsp[0].exprValue));
     }
-#line 3302 "src/parser/grammar.tab.cpp"
+#line 3289 "src/parser/grammar.tab.cpp"
     break;
 
   case 104: /* body_item: KW_IF expr KW_THEN body else_opt  */
-#line 601 "src/parser/grammar.y"
+#line 599 "src/parser/grammar.y"
                                        {
         (yyval.exprValue) = Expression::makeIf((yyvsp[-3].exprValue), (yyvsp[-1].exprValue), (yyvsp[0].exprValue));
     }
-#line 3310 "src/parser/grammar.tab.cpp"
+#line 3297 "src/parser/grammar.tab.cpp"
     break;
 
   case 105: /* body_item: KW_FUN parameters "->" body  */
-#line 604 "src/parser/grammar.y"
+#line 602 "src/parser/grammar.y"
                                   {
         (yyval.exprValue) = Expression::lambda((yyvsp[-2].parametersValue), (yyvsp[0].exprValue));
     }
-#line 3318 "src/parser/grammar.tab.cpp"
+#line 3305 "src/parser/grammar.tab.cpp"
     break;
 
   case 106: /* body_item: KW_MATCH expr KW_WITH match_cases "$end"  */
-#line 607 "src/parser/grammar.y"
+#line 605 "src/parser/grammar.y"
                                                {
         (yyval.exprValue) = Expression::match((yyvsp[-3].exprValue), (yyvsp[-1].casesValue));
     }
-#line 3326 "src/parser/grammar.tab.cpp"
+#line 3313 "src/parser/grammar.tab.cpp"
     break;
 
   case 107: /* body_item: KW_FUNCTION match_cases "$end"  */
-#line 610 "src/parser/grammar.y"
+#line 608 "src/parser/grammar.y"
                                      {
         (yyval.exprValue) = Expression::function((yyvsp[-1].casesValue));
     }
-#line 3334 "src/parser/grammar.tab.cpp"
+#line 3321 "src/parser/grammar.tab.cpp"
     break;
 
   case 108: /* body_item: KW_WHILE expr KW_DO body "$done"  */
-#line 613 "src/parser/grammar.y"
+#line 611 "src/parser/grammar.y"
                                        {
         (yyval.exprValue) = Expression::makeWhile((yyvsp[-3].exprValue), (yyvsp[-1].exprValue));
     }
-#line 3342 "src/parser/grammar.tab.cpp"
+#line 3329 "src/parser/grammar.tab.cpp"
     break;
 
   case 109: /* body_item: KW_FOR IDENTIFIER "=" expr direction expr KW_DO body "$done"  */
-#line 616 "src/parser/grammar.y"
+#line 614 "src/parser/grammar.y"
                                                                    {
         (yyval.exprValue) = Expression::makeFor(takeText((yyvsp[-7].id)), (yyvsp[-5].exprValue), (yyvsp[-3].exprValue), (yyvsp[-1].exprValue), (yyvsp[-4].flags));
     }
-#line 3350 "src/parser/grammar.tab.cpp"
+#line 3337 "src/parser/grammar.tab.cpp"
     break;
 
   case 110: /* body_item: KW_FOR for_pattern KW_IN for_source KW_DO body "$done"  */
-#line 619 "src/parser/grammar.y"
+#line 617 "src/parser/grammar.y"
                                                              {
         (yyval.exprValue) = Expression::forEach((yyvsp[-5].patternValue), (yyvsp[-3].exprValue), (yyvsp[-1].exprValue));
     }
-#line 3358 "src/parser/grammar.tab.cpp"
+#line 3345 "src/parser/grammar.tab.cpp"
     break;
 
   case 111: /* body_item: KW_TRY body KW_WITH match_cases "$end" "$done"  */
-#line 622 "src/parser/grammar.y"
+#line 620 "src/parser/grammar.y"
                                                      {
         (yyval.exprValue) = Expression::tryWith((yyvsp[-4].exprValue), (yyvsp[-2].casesValue));
     }
-#line 3366 "src/parser/grammar.tab.cpp"
+#line 3353 "src/parser/grammar.tab.cpp"
     break;
 
   case 112: /* body_item: KW_TRY body KW_FINALLY body "$done"  */
-#line 625 "src/parser/grammar.y"
+#line 623 "src/parser/grammar.y"
                                           {
         (yyval.exprValue) = Expression::tryFinally((yyvsp[-3].exprValue), (yyvsp[-1].exprValue));
     }
-#line 3374 "src/parser/grammar.tab.cpp"
+#line 3361 "src/parser/grammar.tab.cpp"
     break;
 
   case 114: /* sequence_expr: sequence_prefix sequence_end  */
-#line 632 "src/parser/grammar.y"
+#line 630 "src/parser/grammar.y"
                                    {
         (yyval.exprValue) = Expression::sequence((yyvsp[-1].sequenceValue), (yyvsp[0].exprValue));
     }
-#line 3382 "src/parser/grammar.tab.cpp"
+#line 3369 "src/parser/grammar.tab.cpp"
     break;
 
   case 117: /* local_binding_expr: local_declaration KW_IN body  */
-#line 643 "src/parser/grammar.y"
+#line 641 "src/parser/grammar.y"
                                  {
         (yyval.exprValue) = Expression::localBinding((yyvsp[-2].declarationValue), (yyvsp[0].exprValue));
     }
-#line 3390 "src/parser/grammar.tab.cpp"
+#line 3377 "src/parser/grammar.tab.cpp"
     break;
 
   case 118: /* local_declaration: binding_group  */
-#line 649 "src/parser/grammar.y"
+#line 647 "src/parser/grammar.y"
                   { (yyval.declarationValue) = (yyvsp[0].bindingGroupValue); }
-#line 3396 "src/parser/grammar.tab.cpp"
+#line 3383 "src/parser/grammar.tab.cpp"
     break;
 
   case 120: /* sequence_prefix: sequence_item  */
-#line 654 "src/parser/grammar.y"
+#line 652 "src/parser/grammar.y"
                   {
         (yyval.sequenceValue) = new SequenceList({(yyvsp[0].sequenceItemValue)});
     }
-#line 3404 "src/parser/grammar.tab.cpp"
+#line 3391 "src/parser/grammar.tab.cpp"
     break;
 
   case 121: /* sequence_prefix: sequence_prefix sequence_item  */
-#line 657 "src/parser/grammar.y"
+#line 655 "src/parser/grammar.y"
                                     {
         (yyvsp[-1].sequenceValue)->push_back((yyvsp[0].sequenceItemValue));
         (yyval.sequenceValue) = (yyvsp[-1].sequenceValue);
     }
-#line 3413 "src/parser/grammar.tab.cpp"
+#line 3400 "src/parser/grammar.tab.cpp"
     break;
 
   case 122: /* sequence_item: body_item item_separator  */
-#line 664 "src/parser/grammar.y"
+#line 662 "src/parser/grammar.y"
                              {
         (yyval.sequenceItemValue) = SequenceItem{(yyvsp[-1].exprValue), nullptr};
     }
-#line 3421 "src/parser/grammar.tab.cpp"
+#line 3408 "src/parser/grammar.tab.cpp"
     break;
 
   case 123: /* sequence_item: local_declaration "$in"  */
-#line 667 "src/parser/grammar.y"
+#line 665 "src/parser/grammar.y"
                               {
         (yyval.sequenceItemValue) = SequenceItem{nullptr, (yyvsp[-1].declarationValue)};
     }
-#line 3429 "src/parser/grammar.tab.cpp"
+#line 3416 "src/parser/grammar.tab.cpp"
     break;
 
   case 126: /* elements: body_item  */
-#line 678 "src/parser/grammar.y"
+#line 676 "src/parser/grammar.y"
               {
         (yyval.expressionsValue) = new ExpressionList({(yyvsp[0].exprValue)});
     }
-#line 3437 "src/parser/grammar.tab.cpp"
+#line 3424 "src/parser/grammar.tab.cpp"
     break;
 
   case 127: /* elements: elements item_separator body_item  */
-#line 681 "src/parser/grammar.y"
+#line 679 "src/parser/grammar.y"
                                         {
         (yyvsp[-2].expressionsValue)->push_back((yyvsp[0].exprValue));
         (yyval.expressionsValue) = (yyvsp[-2].expressionsValue);
     }
-#line 3446 "src/parser/grammar.tab.cpp"
+#line 3433 "src/parser/grammar.tab.cpp"
     break;
 
   case 128: /* elements_opt: %empty  */
-#line 688 "src/parser/grammar.y"
+#line 686 "src/parser/grammar.y"
            {
         (yyval.expressionsValue) = new ExpressionList();
     }
-#line 3454 "src/parser/grammar.tab.cpp"
+#line 3441 "src/parser/grammar.tab.cpp"
     break;
 
   case 133: /* call_argument: %empty  */
-#line 701 "src/parser/grammar.y"
+#line 699 "src/parser/grammar.y"
            {
         (yyval.exprValue) = Expression::unit();
     }
-#line 3462 "src/parser/grammar.tab.cpp"
+#line 3449 "src/parser/grammar.tab.cpp"
     break;
 
   case 134: /* call_argument: sequence_expr  */
-#line 704 "src/parser/grammar.y"
+#line 702 "src/parser/grammar.y"
                     {
         (yyval.exprValue) = (yyvsp[0].exprValue);
         (yyval.exprValue)->flags |= Parenthesized;
     }
-#line 3471 "src/parser/grammar.tab.cpp"
+#line 3458 "src/parser/grammar.tab.cpp"
     break;
 
   case 135: /* call_argument: expr ":" type_expr  */
-#line 708 "src/parser/grammar.y"
+#line 706 "src/parser/grammar.y"
                          {
         (yyval.exprValue) = Expression::annotation((yyvsp[-2].exprValue), (yyvsp[0].typeValue));
     }
-#line 3479 "src/parser/grammar.tab.cpp"
+#line 3466 "src/parser/grammar.tab.cpp"
     break;
 
   case 137: /* pattern: pattern "," atomic_pattern  */
-#line 717 "src/parser/grammar.y"
+#line 715 "src/parser/grammar.y"
                                  {
         (yyval.patternValue) = Pattern::tuple((yyvsp[-2].patternValue), (yyvsp[0].patternValue));
     }
-#line 3487 "src/parser/grammar.tab.cpp"
+#line 3474 "src/parser/grammar.tab.cpp"
     break;
 
   case 138: /* atomic_pattern: qualified_name  */
-#line 723 "src/parser/grammar.y"
+#line 721 "src/parser/grammar.y"
                    {
         (yyval.patternValue) = Pattern::id(takeText((yyvsp[0].text)));
     }
-#line 3495 "src/parser/grammar.tab.cpp"
+#line 3482 "src/parser/grammar.tab.cpp"
     break;
 
   case 139: /* atomic_pattern: "_"  */
-#line 726 "src/parser/grammar.y"
+#line 724 "src/parser/grammar.y"
           {
         (yyval.patternValue) = Pattern::wildcard();
     }
-#line 3503 "src/parser/grammar.tab.cpp"
+#line 3490 "src/parser/grammar.tab.cpp"
     break;
 
   case 140: /* atomic_pattern: literal  */
-#line 729 "src/parser/grammar.y"
+#line 727 "src/parser/grammar.y"
               {
         (yyval.patternValue) = Pattern::literal((yyvsp[0].exprValue));
     }
-#line 3511 "src/parser/grammar.tab.cpp"
+#line 3498 "src/parser/grammar.tab.cpp"
     break;
 
   case 141: /* atomic_pattern: "-" numeric_literal  */
-#line 732 "src/parser/grammar.y"
+#line 730 "src/parser/grammar.y"
                           {
         if (!resolveNegatedLiteral((yyvsp[0].exprValue), (yylsp[-1]), (yylsp[0]))) (yyvsp[0].exprValue)->flags |= Negative;
         (yyval.patternValue) = Pattern::literal((yyvsp[0].exprValue));
     }
-#line 3520 "src/parser/grammar.tab.cpp"
+#line 3507 "src/parser/grammar.tab.cpp"
     break;
 
   case 142: /* atomic_pattern: "+" numeric_literal  */
-#line 736 "src/parser/grammar.y"
+#line 734 "src/parser/grammar.y"
                           {
         (yyval.patternValue) = Pattern::literal((yyvsp[0].exprValue));
     }
-#line 3528 "src/parser/grammar.tab.cpp"
+#line 3515 "src/parser/grammar.tab.cpp"
     break;
 
   case 143: /* atomic_pattern: "(" ")"  */
-#line 739 "src/parser/grammar.y"
+#line 737 "src/parser/grammar.y"
               {
         (yyval.patternValue) = Pattern::unit();
     }
-#line 3536 "src/parser/grammar.tab.cpp"
+#line 3523 "src/parser/grammar.tab.cpp"
     break;
 
   case 144: /* atomic_pattern: "(" pattern ")"  */
-#line 742 "src/parser/grammar.y"
+#line 740 "src/parser/grammar.y"
                       {
         (yyval.patternValue) = (yyvsp[-1].patternValue);
         (yyval.patternValue)->flags |= Parenthesized;
     }
-#line 3545 "src/parser/grammar.tab.cpp"
+#line 3532 "src/parser/grammar.tab.cpp"
     break;
 
   case 145: /* atomic_pattern: "(" IDENTIFIER ":" type_expr ")"  */
-#line 746 "src/parser/grammar.y"
+#line 744 "src/parser/grammar.y"
                                        {
         (yyval.patternValue) = Pattern::id(takeText((yyvsp[-3].id)), (yyvsp[-1].typeValue));
         (yyval.patternValue)->flags |= Parenthesized;
     }
-#line 3554 "src/parser/grammar.tab.cpp"
+#line 3541 "src/parser/grammar.tab.cpp"
     break;
 
   case 147: /* type_expr: tuple_type "->" type_expr  */
-#line 756 "src/parser/grammar.y"
+#line 754 "src/parser/grammar.y"
                                 {
         (yyval.typeValue) = TypeNode::function((yyvsp[-2].typeValue), (yyvsp[0].typeValue));
     }
-#line 3562 "src/parser/grammar.tab.cpp"
+#line 3549 "src/parser/grammar.tab.cpp"
     break;
 
   case 149: /* tuple_type: tuple_type "*" postfix_type  */
-#line 763 "src/parser/grammar.y"
+#line 761 "src/parser/grammar.y"
                                   {
         (yyval.typeValue) = TypeNode::tuple((yyvsp[-2].typeValue), (yyvsp[0].typeValue));
     }
-#line 3570 "src/parser/grammar.tab.cpp"
+#line 3557 "src/parser/grammar.tab.cpp"
     break;
 
   case 151: /* postfix_type: postfix_type "[" "]"  */
-#line 770 "src/parser/grammar.y"
+#line 768 "src/parser/grammar.y"
                            {
         (yyval.typeValue) = TypeNode::array((yyvsp[-2].typeValue));
     }
-#line 3578 "src/parser/grammar.tab.cpp"
+#line 3565 "src/parser/grammar.tab.cpp"
     break;
 
   case 152: /* atomic_type: qualified_name  */
-#line 776 "src/parser/grammar.y"
+#line 774 "src/parser/grammar.y"
                    {
         (yyval.typeValue) = TypeNode::name(takeText((yyvsp[0].text)));
     }
-#line 3586 "src/parser/grammar.tab.cpp"
+#line 3573 "src/parser/grammar.tab.cpp"
     break;
 
   case 153: /* atomic_type: "_"  */
-#line 779 "src/parser/grammar.y"
+#line 777 "src/parser/grammar.y"
           {
         (yyval.typeValue) = TypeNode::name("_");
     }
-#line 3594 "src/parser/grammar.tab.cpp"
+#line 3581 "src/parser/grammar.tab.cpp"
     break;
 
   case 154: /* atomic_type: "(" type_expr ")"  */
-#line 782 "src/parser/grammar.y"
+#line 780 "src/parser/grammar.y"
                         {
         (yyval.typeValue) = (yyvsp[-1].typeValue);
         (yyval.typeValue)->flags |= Parenthesized;
     }
-#line 3603 "src/parser/grammar.tab.cpp"
+#line 3590 "src/parser/grammar.tab.cpp"
     break;
 
   case 155: /* type_declaration: KW_TYPE access_opt IDENTIFIER constructor_parameters "=" "$begin" class_members "$end"  */
-#line 791 "src/parser/grammar.y"
+#line 789 "src/parser/grammar.y"
                                                                                            {
         (yyval.typeDeclarationValue) = TypeDeclaration::create(takeText((yyvsp[-5].id)), (yyvsp[-4].parametersValue), TypeNode::makeClass((yyvsp[-1].membersValue)), (yyvsp[-6].flags));
     }
-#line 3611 "src/parser/grammar.tab.cpp"
+#line 3598 "src/parser/grammar.tab.cpp"
     break;
 
   case 156: /* type_declaration: KW_TYPE access_opt IDENTIFIER "=" "$begin" class_members "$end"  */
-#line 794 "src/parser/grammar.y"
+#line 792 "src/parser/grammar.y"
                                                                       {
         (yyval.typeDeclarationValue) = TypeDeclaration::create(takeText((yyvsp[-4].id)), nullptr, TypeNode::makeClass((yyvsp[-1].membersValue)), (yyvsp[-5].flags));
     }
-#line 3619 "src/parser/grammar.tab.cpp"
+#line 3606 "src/parser/grammar.tab.cpp"
     break;
 
   case 157: /* type_declaration: KW_TYPE access_opt IDENTIFIER "=" enum_cases  */
-#line 797 "src/parser/grammar.y"
+#line 795 "src/parser/grammar.y"
                                                    {
         (yyval.typeDeclarationValue) = TypeDeclaration::create(takeText((yyvsp[-2].id)), nullptr, TypeNode::makeEnum((yyvsp[0].membersValue)), (yyvsp[-3].flags));
     }
-#line 3627 "src/parser/grammar.tab.cpp"
+#line 3614 "src/parser/grammar.tab.cpp"
     break;
 
   case 158: /* enum_cases: enum_case  */
-#line 803 "src/parser/grammar.y"
+#line 801 "src/parser/grammar.y"
               {
         (yyval.membersValue) = new MemberList({(yyvsp[0].memberValue)});
     }
-#line 3635 "src/parser/grammar.tab.cpp"
+#line 3622 "src/parser/grammar.tab.cpp"
     break;
 
   case 159: /* enum_cases: "|" enum_case  */
-#line 806 "src/parser/grammar.y"
+#line 804 "src/parser/grammar.y"
                     {
         (yyval.membersValue) = new MemberList({(yyvsp[0].memberValue)});
     }
-#line 3643 "src/parser/grammar.tab.cpp"
+#line 3630 "src/parser/grammar.tab.cpp"
     break;
 
   case 160: /* enum_cases: enum_cases "|" enum_case  */
-#line 809 "src/parser/grammar.y"
+#line 807 "src/parser/grammar.y"
                                {
         (yyvsp[-2].membersValue)->push_back((yyvsp[0].memberValue));
         (yyval.membersValue) = (yyvsp[-2].membersValue);
     }
-#line 3652 "src/parser/grammar.tab.cpp"
+#line 3639 "src/parser/grammar.tab.cpp"
     break;
 
   case 161: /* enum_case: IDENTIFIER "=" INT_LITERAL  */
-#line 816 "src/parser/grammar.y"
+#line 814 "src/parser/grammar.y"
                                {
         (yyval.memberValue) = Member::enumCase(takeText((yyvsp[-2].id)), takeInteger((yyvsp[0].integer), (yylsp[0])));
     }
-#line 3660 "src/parser/grammar.tab.cpp"
+#line 3647 "src/parser/grammar.tab.cpp"
     break;
 
   case 162: /* enum_case: IDENTIFIER "=" "-" INT_LITERAL  */
-#line 819 "src/parser/grammar.y"
+#line 817 "src/parser/grammar.y"
                                      {
         IntLiteral literal = takeInteger((yyvsp[0].integer), (yylsp[0]));
         const bool resolved = resolveInt32Minimum(literal, (yylsp[-1]), (yylsp[0]));
         (yyval.memberValue) = Member::enumCase(takeText((yyvsp[-3].id)), literal, !resolved);
     }
-#line 3670 "src/parser/grammar.tab.cpp"
+#line 3657 "src/parser/grammar.tab.cpp"
     break;
 
   case 163: /* enum_case: IDENTIFIER "=" "+" INT_LITERAL  */
-#line 824 "src/parser/grammar.y"
+#line 822 "src/parser/grammar.y"
                                      {
         (yyval.memberValue) = Member::enumCase(takeText((yyvsp[-3].id)), takeInteger((yyvsp[0].integer), (yylsp[0])));
     }
-#line 3678 "src/parser/grammar.tab.cpp"
+#line 3665 "src/parser/grammar.tab.cpp"
     break;
 
   case 164: /* constructor_parameters: "(" ")"  */
-#line 830 "src/parser/grammar.y"
+#line 828 "src/parser/grammar.y"
             {
         (yyval.parametersValue) = new ParameterList();
     }
-#line 3686 "src/parser/grammar.tab.cpp"
+#line 3673 "src/parser/grammar.tab.cpp"
     break;
 
   case 165: /* constructor_parameters: "(" constructor_fields ")"  */
-#line 833 "src/parser/grammar.y"
+#line 831 "src/parser/grammar.y"
                                  {
         (yyval.parametersValue) = (yyvsp[-1].parametersValue);
     }
-#line 3694 "src/parser/grammar.tab.cpp"
+#line 3681 "src/parser/grammar.tab.cpp"
     break;
 
   case 166: /* constructor_fields: constructor_field  */
-#line 839 "src/parser/grammar.y"
+#line 837 "src/parser/grammar.y"
                       {
         (yyval.parametersValue) = new ParameterList({(yyvsp[0].parameterValue)});
     }
-#line 3702 "src/parser/grammar.tab.cpp"
+#line 3689 "src/parser/grammar.tab.cpp"
     break;
 
   case 167: /* constructor_fields: constructor_fields "," constructor_field  */
-#line 842 "src/parser/grammar.y"
+#line 840 "src/parser/grammar.y"
                                                {
         (yyvsp[-2].parametersValue)->push_back((yyvsp[0].parameterValue));
         (yyval.parametersValue) = (yyvsp[-2].parametersValue);
     }
-#line 3711 "src/parser/grammar.tab.cpp"
+#line 3698 "src/parser/grammar.tab.cpp"
     break;
 
   case 168: /* constructor_field: IDENTIFIER result_type_opt  */
-#line 849 "src/parser/grammar.y"
+#line 847 "src/parser/grammar.y"
                                {
         (yyval.parameterValue) = Parameter::name(takeText((yyvsp[-1].id)), (yyvsp[0].typeValue));
     }
-#line 3719 "src/parser/grammar.tab.cpp"
+#line 3706 "src/parser/grammar.tab.cpp"
     break;
 
   case 169: /* class_members: class_member  */
-#line 855 "src/parser/grammar.y"
+#line 853 "src/parser/grammar.y"
                  {
         (yyval.membersValue) = new MemberList({(yyvsp[0].memberValue)});
     }
-#line 3727 "src/parser/grammar.tab.cpp"
+#line 3714 "src/parser/grammar.tab.cpp"
     break;
 
   case 170: /* class_members: inheritance  */
-#line 858 "src/parser/grammar.y"
+#line 856 "src/parser/grammar.y"
                   {
         (yyval.membersValue) = new MemberList({(yyvsp[0].memberValue)});
     }
-#line 3735 "src/parser/grammar.tab.cpp"
+#line 3722 "src/parser/grammar.tab.cpp"
     break;
 
   case 171: /* class_members: class_members "$sep" class_member  */
-#line 861 "src/parser/grammar.y"
+#line 859 "src/parser/grammar.y"
                                         {
         (yyvsp[-2].membersValue)->push_back((yyvsp[0].memberValue));
         (yyval.membersValue) = (yyvsp[-2].membersValue);
     }
-#line 3744 "src/parser/grammar.tab.cpp"
+#line 3731 "src/parser/grammar.tab.cpp"
     break;
 
   case 172: /* inheritance: KW_INHERIT qualified_name constructor_call_open call_argument ")"  */
-#line 868 "src/parser/grammar.y"
+#line 866 "src/parser/grammar.y"
                                                                       {
         (yyval.memberValue) = Member::inherit(Expression::call(Expression::id(takeText((yyvsp[-3].text))), (yyvsp[-1].exprValue)));
     }
-#line 3752 "src/parser/grammar.tab.cpp"
+#line 3739 "src/parser/grammar.tab.cpp"
     break;
 
   case 173: /* class_member: binding_group  */
-#line 874 "src/parser/grammar.y"
+#line 872 "src/parser/grammar.y"
                   {
         (yyval.memberValue) = Member::bindings((yyvsp[0].bindingGroupValue));
     }
-#line 3760 "src/parser/grammar.tab.cpp"
+#line 3747 "src/parser/grammar.tab.cpp"
     break;
 
   case 175: /* class_member: KW_DO body  */
-#line 878 "src/parser/grammar.y"
+#line 876 "src/parser/grammar.y"
                  {
         (yyval.memberValue) = Member::makeDo((yyvsp[0].exprValue));
     }
-#line 3768 "src/parser/grammar.tab.cpp"
+#line 3755 "src/parser/grammar.tab.cpp"
     break;
 
   case 176: /* class_member: KW_NEW access_opt constructor_parameters "=" constructor_body  */
-#line 881 "src/parser/grammar.y"
+#line 879 "src/parser/grammar.y"
                                                                     {
         (yyval.memberValue) = Member::constructor((yyvsp[-2].parametersValue), (yyvsp[0].exprValue), (yyvsp[-3].flags));
     }
-#line 3776 "src/parser/grammar.tab.cpp"
+#line 3763 "src/parser/grammar.tab.cpp"
     break;
 
   case 177: /* class_member: KW_ABSTRACT abstract_member_opt access_opt IDENTIFIER ":" type_expr  */
-#line 884 "src/parser/grammar.y"
+#line 882 "src/parser/grammar.y"
                                                                           {
         (yyval.memberValue) = Member::abstract(takeText((yyvsp[-2].id)), (yyvsp[0].typeValue), (yyvsp[-3].flags));
     }
-#line 3784 "src/parser/grammar.tab.cpp"
+#line 3771 "src/parser/grammar.tab.cpp"
     break;
 
   case 181: /* constructor_body: body KW_THEN body  */
-#line 896 "src/parser/grammar.y"
+#line 894 "src/parser/grammar.y"
                         {
         (yyval.exprValue) = Expression::sequencePair((yyvsp[-2].exprValue), (yyvsp[0].exprValue));
     }
-#line 3792 "src/parser/grammar.tab.cpp"
+#line 3779 "src/parser/grammar.tab.cpp"
     break;
 
   case 182: /* member_modifier: KW_MEMBER access_opt  */
-#line 902 "src/parser/grammar.y"
+#line 900 "src/parser/grammar.y"
                          {
         (yyval.flags) = (yyvsp[0].flags);
     }
-#line 3800 "src/parser/grammar.tab.cpp"
+#line 3787 "src/parser/grammar.tab.cpp"
     break;
 
   case 183: /* member_modifier: KW_OVERRIDE access_opt  */
-#line 905 "src/parser/grammar.y"
+#line 903 "src/parser/grammar.y"
                              {
         (yyval.flags) = (yyvsp[0].flags) | Override;
     }
-#line 3808 "src/parser/grammar.tab.cpp"
+#line 3795 "src/parser/grammar.tab.cpp"
     break;
 
   case 184: /* member_modifier: KW_DEFAULT access_opt  */
-#line 908 "src/parser/grammar.y"
+#line 906 "src/parser/grammar.y"
                             {
         (yyval.flags) = (yyvsp[0].flags) | Default;
     }
-#line 3816 "src/parser/grammar.tab.cpp"
+#line 3803 "src/parser/grammar.tab.cpp"
     break;
 
   case 186: /* member_name: "_" "." IDENTIFIER  */
-#line 915 "src/parser/grammar.y"
+#line 913 "src/parser/grammar.y"
                          {
         (yyval.text) = (yyvsp[0].id);
         (yyval.text)->insert(0, "_.");
     }
-#line 3825 "src/parser/grammar.tab.cpp"
+#line 3812 "src/parser/grammar.tab.cpp"
     break;
 
   case 187: /* member_definition: member_modifier member_name parameters_opt result_type_opt "=" body  */
-#line 922 "src/parser/grammar.y"
+#line 920 "src/parser/grammar.y"
                                                                         {
         (yyval.memberValue) = Member::method(takeText((yyvsp[-4].text)), (yyvsp[-3].parametersValue), (yyvsp[-2].typeValue), (yyvsp[0].exprValue), (yyvsp[-5].flags));
     }
-#line 3833 "src/parser/grammar.tab.cpp"
+#line 3820 "src/parser/grammar.tab.cpp"
     break;
 
 
-#line 3837 "src/parser/grammar.tab.cpp"
+#line 3824 "src/parser/grammar.tab.cpp"
 
         default: break;
       }
@@ -4073,7 +4060,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 927 "src/parser/grammar.y"
+#line 925 "src/parser/grammar.y"
 
 
 void yyerror(const char* message)

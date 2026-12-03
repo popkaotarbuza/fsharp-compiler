@@ -65,7 +65,7 @@ enum class BinaryOperation {
 
 // Виды литеральных значений
 enum class LiteralType {
-    Integer, Floating, Decimal, String, Character, Boolean
+    Integer, Floating, String, Character, Boolean
 };
 
 // Нужное поле выбирается по Expression::literalKind
@@ -73,9 +73,8 @@ enum class LiteralType {
 struct LiteralValue {
     std::string text;
     char character = 0;
-    IntLiteral integer;
-    FloatLiteral floating;
-    DecimalLiteral decimal;
+    IntLiteral integer{};
+    double floating = 0;
     bool boolean = false;
 };
 
@@ -147,10 +146,7 @@ public:
     static Expression* intVal(const IntLiteral& value);
 
     // Создаёт вещественный литерал
-    static Expression* floatVal(const FloatLiteral& value);
-
-    // Создаёт литерал decimal с точной записью числа
-    static Expression* decimalVal(const DecimalLiteral& value);
+    static Expression* floatVal(double value);
 
     // Создаёт строковый литерал
     static Expression* stringVal(const std::string& value);

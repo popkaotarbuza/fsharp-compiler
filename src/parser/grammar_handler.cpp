@@ -117,20 +117,10 @@ std::string takeText(std::string* text)
 }
 
 // Забирает целое значение и запоминает координаты величины, требующей проверки знака
-IntLiteral takeInteger(IntLiteral* integer, const YYLTYPE& location)
+IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location)
 {
-    IntLiteral value = std::move(*integer);
-    delete integer;
     if (value.requiresUnaryMinus)
         pendingInt32Minimums.push_back(location);
-    return value;
-}
-
-// Копирует вещественное значение и удаляет временный литерал сканера
-FloatLiteral takeFloat(FloatLiteral* floating)
-{
-    FloatLiteral value = *floating;
-    delete floating;
     return value;
 }
 
@@ -277,20 +267,11 @@ Expression* Expression::intVal(const IntLiteral& value) {
     return result;
 }
 
-Expression* Expression::floatVal(const FloatLiteral& value) {
+Expression* Expression::floatVal(double value) {
     Expression* result = new Expression(ExpressionType::Literal);
 
     result->literalKind = LiteralType::Floating;
     result->literalData.floating = value;
-
-    return result;
-}
-
-Expression* Expression::decimalVal(const DecimalLiteral& value) {
-    Expression* result = new Expression(ExpressionType::Literal);
-
-    result->literalKind = LiteralType::Decimal;
-    result->literalData.decimal = value;
 
     return result;
 }

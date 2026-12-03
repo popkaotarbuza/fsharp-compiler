@@ -44,30 +44,12 @@ static std::string literalValueText(const Expression& n) {
     case LiteralType::Integer: {
         const IntLiteral& literal = n.literalData.integer;
         value << "int:";
-        if (literal.type == IntType::BigInt) {
-            if (n.flags & Negative) value << '-';
-            value << literal.bigDigits;
-        } else value << ((n.flags & Negative) ? -static_cast<long long>(literal.value) : literal.value);
-        value << intSuffix(literal);
+        value << ((n.flags & Negative) ? -static_cast<long long>(literal.value) : literal.value);
         break;
     }
-    case LiteralType::Floating: {
-        const FloatLiteral& literal = n.literalData.floating;
-        if (literal.type == FloatType::Float32) {
-            value << "float32:";
-            if (n.flags & Negative) value << '-';
-            value << std::setprecision(std::numeric_limits<float>::max_digits10) << literal.singleValue << 'f';
-        } else {
-            value << "float64:";
-            if (n.flags & Negative) value << '-';
-            value << std::setprecision(std::numeric_limits<double>::max_digits10) << literal.doubleValue;
-        }
-        break;
-    }
-    case LiteralType::Decimal:
-        value << "decimal:";
-        if (n.flags & Negative) value << '-';
-        value << n.literalData.decimal.text << 'M';
+    case LiteralType::Floating:
+        value << "float64:" << std::setprecision(std::numeric_limits<double>::max_digits10)
+              << n.literalData.floating;
         break;
     case LiteralType::String: return "string:" + n.literalData.text;
     case LiteralType::Character: return std::string("char:") + n.literalData.character;

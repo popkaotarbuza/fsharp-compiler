@@ -3270,9 +3270,7 @@ int convertInteger(const char* src, int base) {
     }
 
     if (base == 10 && magnitude == maxInt + 1) {
-        IntLiteral literal;
-        literal.requiresUnaryMinus = true;
-        yylval.integer = new IntLiteral(literal);
+        yylval.integer = {0, true};
         return INT_LITERAL;
     }
     if (magnitude > (base == 10 ? maxInt : 0xffffffffULL)) {
@@ -3285,9 +3283,7 @@ int convertInteger(const char* src, int base) {
         signedValue -= 0x100000000LL;
     }
 
-    IntLiteral literal;
-    literal.value = static_cast<std::int32_t>(signedValue);
-    yylval.integer = new IntLiteral(literal);
+    yylval.integer = {static_cast<std::int32_t>(signedValue), false};
 
     return INT_LITERAL;
 }
@@ -3297,10 +3293,10 @@ int convertToFloat(const char* src) {
     std::vector<char> buf(strlen(src) + 1);
     stripUnderscores(src, buf.data(), buf.size());
 
-    FloatLiteral value;
+    double value = 0;
 
     const char* end = buf.data() + strlen(buf.data());
-    const std::from_chars_result result = std::from_chars(buf.data(), end, value.doubleValue, std::chars_format::general);
+    const std::from_chars_result result = std::from_chars(buf.data(), end, value, std::chars_format::general);
 
     if (result.ec == std::errc::result_out_of_range) {
         const std::string message = "floating-point value out of range: " + std::string(src);
@@ -3311,7 +3307,7 @@ int convertToFloat(const char* src) {
         return lexerError(message.c_str(), yylloc);
     }
 
-    yylval.floating = new FloatLiteral(value);
+    yylval.floating = value;
     return FLOAT64_LITERAL;
 }
 

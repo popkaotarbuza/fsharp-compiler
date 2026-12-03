@@ -149,14 +149,14 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 37 "src/parser/grammar.y"
+#line 36 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;
     char character;
 
-    IntLiteral* integer;
-    FloatLiteral* floating;
+    IntLiteral integer;
+    double floating;
 
     Expression* exprValue;
     Pattern* patternValue;
