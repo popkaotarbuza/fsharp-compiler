@@ -8,7 +8,7 @@
 // ----- Состояние разбора -----
 
 Program* programRoot;                       // Корень последнего успешно разобранного дерева
-bool hasSyntaxErrors;                       // Признак синтаксической ошибки в текущем разборе
+bool hasSyntaxErrors;
 std::vector<Error> errors;                  // Диагностические сообщения текущего разбора
 
 std::vector<YYLTYPE> pendingInt32Minimums; // Координаты величин, ещё не разрешённых унарным минусом
@@ -40,14 +40,6 @@ void reportSyntaxError(const char* message, const YYLTYPE& location)
     delete takeProgram();
     std::fprintf(stderr, "SyntaxError: %s at line %d, column %d\n", message, location.first_line, location.first_column);
     errors.push_back({message, location.first_line, location.first_column});
-}
-
-// Проверяет, что несколько связываний через and объявлены с let rec
-bool validateBindingGroup(const BindingList& bindings, unsigned flags, const YYLTYPE& opening)
-{
-    if (bindings.size() <= 1 || (flags & Recursive)) return true;
-    reportSyntaxError("Bindings joined by 'and' require 'let rec'", opening);
-    return false;
 }
 
 // Проверяет синтаксическую форму цели, не забирая владение узлом
@@ -182,38 +174,18 @@ Binding::~Binding()
     deleteChildren(parameters);
 }
 
-BindingGroup* BindingGroup::create(BindingList* bindings, unsigned flags) {
-    BindingGroup* result = new BindingGroup();
+BindingGroup* BindingGroup::create(Binding* binding, unsigned flags) {
+    BindingGroup* result = new BindingGroup(binding);
 
-    adoptList(result->bindings, bindings);
     result->flags = flags;
 
     return result;
 }
 
-BindingGroup::~BindingGroup() { deleteChildren(bindings); }
-
-Declaration* Declaration::resource(std::string name, TypeNode* annotationType, Expression* body, unsigned flags) {
-    Declaration* result = new Declaration(DeclarationType::ResourceBinding);
-
-    result->nameText = std::move(name);
-    result->annotationType = annotationType;
-    result->body = body;
-    result->flags = flags;
-
-    return result;
-}
-
-Declaration* Declaration::exception(std::string name) {
-    Declaration* result = new Declaration(DeclarationType::Exception);
-
-    result->nameText = std::move(name);
-
-    return result;
-}
+BindingGroup::~BindingGroup() { delete binding; }
 
 Declaration* Declaration::expressionDecl(Expression* body) {
-    Declaration* result = new Declaration(DeclarationType::Expression);
+    Declaration* result = new Declaration();
 
     result->body = body;
 
@@ -222,7 +194,6 @@ Declaration* Declaration::expressionDecl(Expression* body) {
 
 Declaration::~Declaration()
 {
-    delete annotationType;
     delete body;
 }
 
@@ -480,7 +451,7 @@ Expression* Expression::makeDo(Expression* body) {
     return result;
 }
 
-// Условия, функции и сопоставление
+// Условия и циклы
 
 Expression* Expression::makeIf(Expression* condition, Expression* thenExpr, Expression* elseExpr) {
     Expression* result = new Expression(ExpressionType::Conditional);
@@ -492,51 +463,11 @@ Expression* Expression::makeIf(Expression* condition, Expression* thenExpr, Expr
     return result;
 }
 
-Expression* Expression::lambda(ParameterList* parameters, Expression* body) {
-    Expression* result = new Expression(ExpressionType::Lambda);
-
-    adoptList(result->parameters, parameters);
-    result->body = body;
-
-    return result;
-}
-
-Expression* Expression::match(Expression* scrutinee, MatchCaseList* cases) {
-    Expression* result = new Expression(ExpressionType::Match);
-
-    result->scrutinee = scrutinee;
-    adoptList(result->cases, cases);
-
-    return result;
-}
-
-Expression* Expression::function(MatchCaseList* cases) {
-    Expression* result = new Expression(ExpressionType::Function);
-
-    adoptList(result->cases, cases);
-
-    return result;
-}
-
-// Циклы и обработка исключений
-
 Expression* Expression::makeWhile(Expression* condition, Expression* body) {
     Expression* result = new Expression(ExpressionType::WhileLoop);
 
     result->condition = condition;
     result->body = body;
-
-    return result;
-}
-
-Expression* Expression::makeFor(std::string name, Expression* start, Expression* finish, Expression* body, unsigned flags) {
-    Expression* result = new Expression(ExpressionType::ForRange);
-
-    result->nameText = std::move(name);
-    result->start = start;
-    result->finish = finish;
-    result->body = body;
-    result->flags = flags;
 
     return result;
 }
@@ -547,24 +478,6 @@ Expression* Expression::forEach(Pattern* iteratorPattern, Expression* source, Ex
     result->iteratorPattern = iteratorPattern;
     result->source = source;
     result->body = body;
-
-    return result;
-}
-
-Expression* Expression::tryWith(Expression* body, MatchCaseList* cases) {
-    Expression* result = new Expression(ExpressionType::TryWith);
-
-    result->body = body;
-    adoptList(result->cases, cases);
-
-    return result;
-}
-
-Expression* Expression::tryFinally(Expression* body, Expression* finalizer) {
-    Expression* result = new Expression(ExpressionType::TryFinally);
-
-    result->body = body;
-    result->finalizer = finalizer;
 
     return result;
 }
@@ -585,14 +498,10 @@ Expression::~Expression()
     delete finish;
     delete iteratorPattern;
     delete source;
-    delete finalizer;
-    delete scrutinee;
     delete annotationType;
     delete localDeclaration;
     deleteChildren(arguments);
     deleteChildren(elements);
-    deleteChildren(parameters);
-    deleteChildren(cases);
 }
 
 // ----- Параметры функций и конструкторов -----
@@ -638,73 +547,8 @@ Parameter::~Parameter()
     deleteChildren(elements);
 }
 
-// ----- Образцы и ветви сопоставления -----
-
-Pattern* Pattern::id(std::string name, TypeNode* annotationType) {
-    Pattern* result = new Pattern(PatternType::Name);
-
-    result->nameText = std::move(name);
-    result->annotationType = annotationType;
-
-    return result;
-}
-
-Pattern* Pattern::literal(Expression* literal) {
-    Pattern* result = new Pattern(PatternType::Literal);
-
-    result->literalData = literal;
-
-    return result;
-}
-
-Pattern* Pattern::wildcard() {
-    Pattern* result = new Pattern(PatternType::Wildcard);
-
-    return result;
-}
-
-Pattern* Pattern::unit() {
-    Pattern* result = new Pattern(PatternType::Unit);
-
-    return result;
-}
-
-Pattern* Pattern::tuple(Pattern* left, Pattern* right) {
-    if (left && left->type == PatternType::Tuple && !(left->flags & Parenthesized)) {
-        left->elements.push_back(right);
-
-        return left;
-    }
-
-    Pattern* result = new Pattern(PatternType::Tuple);
-
-    result->elements = {left, right};
-
-    return result;
-}
-
-Pattern::~Pattern()
-{
-    delete literalData;
-    delete annotationType;
-    deleteChildren(elements);
-}
-
-MatchCase* MatchCase::create(Pattern* pattern, Expression* guard, Expression* body) {
-    MatchCase* result = new MatchCase();
-
-    result->patternNode = pattern;
-    result->guard = guard;
-    result->body = body;
-
-    return result;
-}
-
-MatchCase::~MatchCase()
-{
-    delete patternNode;
-    delete guard;
-    delete body;
+Pattern* Pattern::id(std::string name) {
+    return new Pattern(std::move(name));
 }
 
 // ----- Представление типов -----

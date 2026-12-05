@@ -23,7 +23,7 @@ REAL_BODY       ({DECIMAL_DIGITS}"."{DECIMAL_DIGITS}{EXPONENT}?|{DECIMAL_DIGITS}
 ID              [A-Za-z_][A-Za-z0-9_']*
 TEXT_ESCAPE     \\[ntr\\\"']
 NEWLINE         (\r\n|\r|\n)
-RESERVED        as|assert|begin|class|delegate|done|downcast|end|extern|fixed|global|inline|interface|internal|lazy|module|namespace|null|of|open|or|return|static|struct|upcast|val|void|yield|"return!"|"use!"|"yield!"
+RESERVED        and|downto|exception|finally|fun|function|match|to|try|use|when|with|as|assert|begin|class|delegate|done|downcast|end|extern|fixed|global|inline|interface|internal|lazy|module|namespace|null|of|open|or|return|static|struct|upcast|val|void|yield|"return!"|"use!"|"yield!"
 
 %{
     #include <stdio.h>
@@ -119,23 +119,16 @@ RESERVED        as|assert|begin|class|delegate|done|downcast|end|extern|fixed|gl
     /* ----- ключевые слова ----- */
 
 abstract                                                        { token = publish(KW_ABSTRACT); if (token != noToken) return token; }
-and                                                             { token = publish(KW_AND); if (token != noToken) return token; }
 base                                                            { token = publish(KW_BASE); if (token != noToken) return token; }
 default                                                         { token = publish(KW_DEFAULT); if (token != noToken) return token; }
 do                                                              { token = publish(KW_DO); if (token != noToken) return token; }
-downto                                                          { token = publish(KW_DOWNTO); if (token != noToken) return token; }
 elif                                                            { token = publish(KW_ELIF); if (token != noToken) return token; }
 else                                                            { token = publish(KW_ELSE); if (token != noToken) return token; }
-exception                                                       { token = publish(KW_EXCEPTION); if (token != noToken) return token; }
-finally                                                         { token = publish(KW_FINALLY); if (token != noToken) return token; }
 for                                                             { token = publish(KW_FOR); if (token != noToken) return token; }
-fun                                                             { token = publish(KW_FUN); if (token != noToken) return token; }
-function                                                        { token = publish(KW_FUNCTION); if (token != noToken) return token; }
 if                                                              { token = publish(KW_IF); if (token != noToken) return token; }
 in                                                              { token = publish(KW_IN); if (token != noToken) return token; }
 inherit                                                         { token = publish(KW_INHERIT); if (token != noToken) return token; }
 let                                                             { token = publish(KW_LET); if (token != noToken) return token; }
-match                                                           { token = publish(KW_MATCH); if (token != noToken) return token; }
 member                                                          { token = publish(KW_MEMBER); if (token != noToken) return token; }
 mutable                                                         { token = publish(KW_MUTABLE); if (token != noToken) return token; }
 new                                                             { token = publish(KW_NEW); if (token != noToken) return token; }
@@ -144,15 +137,10 @@ private                                                         { token = publis
 public                                                          { token = publish(KW_PUBLIC); if (token != noToken) return token; }
 rec                                                             { token = publish(KW_REC); if (token != noToken) return token; }
 then                                                            { token = publish(KW_THEN); if (token != noToken) return token; }
-to                                                              { token = publish(KW_TO); if (token != noToken) return token; }
-try                                                             { token = publish(KW_TRY); if (token != noToken) return token; }
 type                                                            { token = publish(KW_TYPE); if (token != noToken) return token; }
-use                                                             { token = publish(KW_USE); if (token != noToken) return token; }
-when                                                            { token = publish(KW_WHEN); if (token != noToken) return token; }
 while                                                           { token = publish(KW_WHILE); if (token != noToken) return token; }
-with                                                            { token = publish(KW_WITH); if (token != noToken) return token; }
 
-{RESERVED}                                                      {
+{RESERVED}|"%"                                                  {
                                                                     yylval.text = new std::string(yytext, yyleng);
                                                                     token = publish(RESERVED_WORD);
                                                                     if (token != noToken) return token;
@@ -176,7 +164,6 @@ false                                                           { token = publis
 "-"                                                             { token = publish(OP_MINUS); if (token != noToken) return token; }
 "*"                                                             { token = publish(OP_MUL); if (token != noToken) return token; }
 "/"                                                             { token = publish(OP_DIV); if (token != noToken) return token; }
-"%"                                                             { token = publish(OP_MOD); if (token != noToken) return token; }
 "="                                                             { token = publish(OP_EQUAL_OR_EQUALS_SIGN); if (token != noToken) return token; }
 "<>"                                                            { token = publish(OP_NOT_EQUAL); if (token != noToken) return token; }
 "<"                                                             { token = publish(OP_LT); if (token != noToken) return token; }

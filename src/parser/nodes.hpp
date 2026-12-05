@@ -9,26 +9,20 @@
 enum NodeFlagType : unsigned {
     Mutable = 1, Recursive = 2, Private = 4, Public = 8,
     Override = 128, Default = 256,
-    Parenthesized = 1024, Descending = 2048, Negative = 4096
+    Parenthesized = 1024, Negative = 4096
 };
 
 // Основные категории узлов AST
 enum class NodeType {
     Expression, Pattern, Type, Declaration, Binding, BindingGroup, Parameter,
-    MatchCase, Member, TypeDeclaration, Program
+    Member, TypeDeclaration, Program
 };
 
 // Разновидности выражений F#
 enum class ExpressionType {
     Name, Literal, Unit, Application, MemberAccess, Index, Unary, Binary,
     Assignment, Tuple, Array, Sequence, LocalBinding, Conditional,
-    Lambda, Match, Function, WhileLoop, ForRange, ForEach, TryWith,
-    TryFinally, Annotation, DoExpression, Range, NewExpression
-};
-
-// Разновидности образцов сопоставления
-enum class PatternType {
-    Name, Literal, Wildcard, Unit, Tuple
+    WhileLoop, ForEach, Annotation, DoExpression, Range, NewExpression
 };
 
 // Формы параметров функций и конструкторов
@@ -39,11 +33,6 @@ enum class ParameterType {
 // Разновидности синтаксических представлений типов
 enum class TypeKind {
     Name, Tuple, Function, Array, EnumType, ClassType
-};
-
-// Разновидности объявлений программы
-enum class DeclarationType {
-    BindingGroup, ResourceBinding, Type, Exception, Expression
 };
 
 // Разновидности членов определения типа
@@ -60,7 +49,7 @@ enum class UnaryOperation {
 // Виды бинарных операций
 enum class BinaryOperation {
     BooleanOr, BooleanAnd, Equal, NotEqual, Less, LessEqual, Greater,
-    GreaterEqual, Add, Subtract, Multiply, Divide, Modulo
+    GreaterEqual, Add, Subtract, Multiply, Divide
 };
 
 // Виды литеральных значений
@@ -107,18 +96,14 @@ struct Declaration;
 struct Binding;
 struct BindingGroup;
 struct Parameter;
-struct MatchCase;
 struct Member;
 struct TypeDeclaration;
 
 // Списки узлов для грамматики и дерева
 using ExpressionList = std::vector<Expression*>;
-using PatternList = std::vector<Pattern*>;
 using TypeList = std::vector<TypeNode*>;
 using DeclarationList = std::vector<Declaration*>;
-using BindingList = std::vector<Binding*>;
 using ParameterList = std::vector<Parameter*>;
-using MatchCaseList = std::vector<MatchCase*>;
 using MemberList = std::vector<Member*>;
 
 template<class T>
@@ -211,29 +196,11 @@ public:
     // Создаёт условное выражение
     static Expression* makeIf(Expression* condition, Expression* thenExpr, Expression* elseExpr);
 
-    // Создаёт анонимную функцию
-    static Expression* lambda(ParameterList*, Expression* body);
-
-    // Создаёт сопоставление выражения с образцами
-    static Expression* match(Expression* scrutinee, MatchCaseList*);
-
-    // Создаёт функцию с ветвями сопоставления
-    static Expression* function(MatchCaseList*);
-
     // Создаёт цикл с предусловием
     static Expression* makeWhile(Expression* condition, Expression* body);
 
-    // Создаёт цикл со счётчиком
-    static Expression* makeFor(std::string name, Expression* start, Expression* finish, Expression* body, unsigned flags = 0);
-
     // Создаёт цикл перебора элементов
     static Expression* forEach(Pattern* iteratorPattern, Expression* source, Expression* body);
-
-    // Создаёт обработку исключений по образцам
-    static Expression* tryWith(Expression* body, MatchCaseList*);
-
-    // Создаёт выражение с завершающим действием
-    static Expression* tryFinally(Expression* body, Expression* finalizer);
 
     // Удаляет дочерние выражения и связанные части дерева
     ~Expression() override;
@@ -274,57 +241,23 @@ public:
     Pattern* iteratorPattern = nullptr;
     Expression* source = nullptr;
 
-    // Завершающее действие
-    Expression* finalizer = nullptr;
-
-    // Проверяемое выражение при сопоставлении
-    Expression* scrutinee = nullptr;
-
-    // Аннотация типа, локальное объявление и параметры функции
+    // Аннотация типа и локальное объявление
     TypeNode* annotationType = nullptr;
     Declaration* localDeclaration = nullptr;
-    ParameterList parameters;
-
-    // Ветви сопоставления
-    MatchCaseList cases;
 
 private:
     // Задаёт вид выражения для порождающих методов
     explicit Expression(ExpressionType t) : Node(NodeType::Expression), type(t) {}
 };
 
-// Образец для сопоставления со значением
+// Именованная переменная перебора в for ... in
 struct Pattern : Node {
 public:
-    // Создаёт именованный образец с необязательной аннотацией
-    static Pattern* id(std::string name, TypeNode* annotationType = nullptr);
-
-    // Создаёт образец литерального значения
-    static Pattern* literal(Expression* literal);
-
-    // Создаёт образец любого значения
-    static Pattern* wildcard();
-
-    // Создаёт образец unit
-    static Pattern* unit();
-
-    // Собирает кортеж образцов
-    static Pattern* tuple(Pattern* left, Pattern* right);
-
-    // Удаляет литерал, тип или элементы кортежа, принадлежащие образцу
-    ~Pattern() override;
-
-    PatternType type;
+    static Pattern* id(std::string name);
     std::string nameText;
 
-    Expression* literalData = nullptr;
-    TypeNode* annotationType = nullptr;
-
-    PatternList elements;
-
 private:
-    // Задаёт вид образца для порождающих методов
-    explicit Pattern(PatternType t) : Node(NodeType::Pattern), type(t) {}
+    explicit Pattern(std::string name) : Node(NodeType::Pattern), nameText(std::move(name)) {}
 };
 
 // Параметр функции или конструктора с необязательным типом
@@ -420,45 +353,34 @@ private:
 // Объявление верхнего уровня или локальной области
 struct Declaration : Node {
 public:
-    // Создаёт связывание ресурса
-    static Declaration* resource(std::string name, TypeNode* type, Expression* body, unsigned flags = 0);
-
-    // Создаёт объявление исключения
-    static Declaration* exception(std::string name);
-
     // Представляет выражение в позиции объявления
     static Declaration* expressionDecl(Expression* body);
 
-    // Удаляет аннотацию типа и выражение объявления
+    // Удаляет выражение объявления
     ~Declaration() override;
 
-    DeclarationType type;
     std::string nameText;
 
-    TypeNode* annotationType = nullptr;
     Expression* body = nullptr;
 
 protected:
     // Задаёт вид объявления, в том числе для производных узлов
-    explicit Declaration(DeclarationType t) : Node(NodeType::Declaration), type(t) {}
+    explicit Declaration(NodeType category = NodeType::Declaration) : Node(category) {}
 };
 
 // Группа связываний let с общим признаком рекурсивности
 struct BindingGroup : Declaration {
 public:
-    // Создаёт группу связываний
-    static BindingGroup* create(BindingList*, unsigned flags = 0);
+    // Создаёт группу с одним связыванием
+    static BindingGroup* create(Binding*, unsigned flags = 0);
 
-    // Удаляет все связывания группы
+    // Удаляет принадлежащее группе связывание
     ~BindingGroup() override;
 
-    BindingList bindings;
+    Binding* binding;
 
 private:
-    // Назначает группе связываний отдельную категорию узла
-    BindingGroup() : Declaration(DeclarationType::BindingGroup) {
-        category = NodeType::BindingGroup;
-    }
+    explicit BindingGroup(Binding* binding) : Declaration(NodeType::BindingGroup), binding(binding) {}
 };
 
 // Объявление типа с параметрами конструктора и определением
@@ -478,9 +400,7 @@ public:
 
 private:
     // Назначает объявлению типа отдельную категорию узла
-    TypeDeclaration() : Declaration(DeclarationType::Type) {
-        category = NodeType::TypeDeclaration;
-    }
+    TypeDeclaration() : Declaration(NodeType::TypeDeclaration) {}
 };
 
 // Член класса или вариант определения типа
@@ -522,24 +442,6 @@ public:
 private:
     // Задаёт вид члена для порождающих методов
     explicit Member(MemberType t) : Node(NodeType::Member), type(t) {}
-};
-
-// Ветвь сопоставления с образцом, условием и телом
-struct MatchCase : Node {
-public:
-    // Создаёт ветвь сопоставления
-    static MatchCase* create(Pattern* pattern, Expression* guard, Expression* body);
-
-    // Удаляет образец, дополнительное условие и тело ветви
-    ~MatchCase() override;
-
-    Pattern* patternNode = nullptr;
-    Expression* guard = nullptr;
-    Expression* body = nullptr;
-
-private:
-    // Создаёт пустую ветвь для порождающего метода
-    MatchCase() : Node(NodeType::MatchCase) {}
 };
 
 // Корень AST со списком объявлений программы

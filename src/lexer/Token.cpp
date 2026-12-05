@@ -131,6 +131,7 @@ const char* tokenName(int kind)
 
 std::string reservedWordMessage(const std::string& word)
 {
+    if (word == "%") return "operator '%' is not allowed in the F# subset";
     return "reserved word '" + word + "' is not allowed in the F# subset";
 }
 

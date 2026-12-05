@@ -30,7 +30,6 @@ static const char* operationName(BinaryOperation op) {
     case BinaryOperation::Subtract: return "-";
     case BinaryOperation::Multiply: return "*";
     case BinaryOperation::Divide: return "/";
-    case BinaryOperation::Modulo: return "%";
     }
 
     return "";
@@ -90,7 +89,7 @@ struct NodeView {
         }
         case NodeType::BindingGroup: {
             const BindingGroup& b = static_cast<const BindingGroup&>(source); kind = "BindingGroup";
-            indexed("binding", b.bindings); break;
+            link("binding[1]", b.binding); break;
         }
         case NodeType::TypeDeclaration: {
             const TypeDeclaration& t = static_cast<const TypeDeclaration&>(source); kind = "TypeDeclaration";
@@ -110,23 +109,13 @@ struct NodeView {
             }
             break;
         }
-        case NodeType::MatchCase: {
-            const MatchCase& c = static_cast<const MatchCase&>(source); kind = "MatchCase";
-            link("pattern", c.patternNode); link("guard", c.guard); link("body", c.body); break;
-        }
         case NodeType::Declaration: {
-            const Declaration& d = static_cast<const Declaration&>(source);
-            switch (d.type) {
-            case DeclarationType::ResourceBinding:
-                kind = "ResourceBinding"; link("type", d.annotationType); link("initializer", d.body); break;
-            case DeclarationType::Exception: kind = "ExceptionDeclaration"; link("type", d.annotationType); break;
-            case DeclarationType::Expression: kind = "ExpressionDeclaration"; link("body", d.body); break;
-            case DeclarationType::BindingGroup: case DeclarationType::Type: break;
-            }
+            kind = "ExpressionDeclaration";
+            link("body", static_cast<const Declaration&>(source).body);
             break;
         }
         case NodeType::Expression: describeExpression(static_cast<const Expression&>(source)); break;
-        case NodeType::Pattern: describePattern(static_cast<const Pattern&>(source)); break;
+        case NodeType::Pattern: kind = "PatternName"; break;
         case NodeType::Type: describeType(static_cast<const TypeNode&>(source)); break;
         case NodeType::Member: describeMember(static_cast<const Member&>(source)); break;
         }
@@ -164,27 +153,11 @@ private:
             link("then", e.thenExpr);
             link("else", e.elseExpr);
             break;
-        case ExpressionType::Lambda: kind = "Lambda"; indexed("parameter", e.parameters); link("body", e.body); break;
-        case ExpressionType::Match: kind = "Match"; link("scrutinee", e.scrutinee); indexed("case", e.cases); break;
-        case ExpressionType::Function: kind = "Function"; indexed("case", e.cases); break;
         case ExpressionType::WhileLoop: kind = "While"; link("condition", e.condition); link("body", e.body); break;
-        case ExpressionType::ForRange: kind = "ForRange"; link("start", e.start); link("finish", e.finish); link("body", e.body); break;
         case ExpressionType::ForEach:
             kind = "ForEach"; link("pattern", e.iteratorPattern); link("source", e.source); link("body", e.body); break;
-        case ExpressionType::TryWith: kind = "TryWith"; link("body", e.body); indexed("handler", e.cases); break;
-        case ExpressionType::TryFinally: kind = "TryFinally"; link("body", e.body); link("finally", e.finalizer); break;
         case ExpressionType::Annotation: kind = "TypeAnnotation"; link("expression", e.operand); link("type", e.annotationType); break;
         case ExpressionType::DoExpression: kind = "DoDeclaration"; link("body", e.body); break;
-        }
-    }
-
-    void describePattern(const Pattern& p) {
-        switch (p.type) {
-        case PatternType::Name: kind = "PatternName"; link("type", p.annotationType); break;
-        case PatternType::Literal: kind = "PatternLiteral"; link("literal", p.literalData); break;
-        case PatternType::Wildcard: kind = "PatternWildcard"; break;
-        case PatternType::Unit: kind = "PatternUnit"; break;
-        case PatternType::Tuple: kind = "PatternTuple"; indexed("element", p.elements); break;
         }
     }
 
@@ -293,7 +266,7 @@ std::string nodeValue(const Node& value) {
         return static_cast<const Declaration&>(value).nameText;
     case NodeType::Binding: return static_cast<const Binding&>(value).nameText;
     case NodeType::Member: return static_cast<const Member&>(value).nameText;
-    case NodeType::Program: case NodeType::MatchCase: return "";
+    case NodeType::Program: return "";
     }
 
     return "";
@@ -317,7 +290,7 @@ void printAstDot(const Node* root, std::ostream& out) {
             out << "\\n" << name << ": " << escapeDot(property);
         for (const auto& flag : {std::pair<unsigned, const char*>{Mutable, "mutable"},
             {Recursive, "rec"}, {Private, "private"}, {Public, "public"},
-            {Override, "override"}, {Default, "default"}, {Descending, "downto"}})
+            {Override, "override"}, {Default, "default"}})
             if (node->flags & flag.first) out << "\\n" << flag.second;
         out << "\"];\n";
 

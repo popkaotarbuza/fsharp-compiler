@@ -23,7 +23,6 @@
 
     void yyerror(const char* message);
     void reportSyntaxError(const char* message, const YYLTYPE& location);
-    bool validateBindingGroup(const BindingList& bindings, unsigned flags, const YYLTYPE& opening);
     bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
     bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
@@ -42,7 +41,6 @@
     double floating;
 
     Expression* exprValue;
-    Pattern* patternValue;
     TypeNode* typeValue;
     Declaration* declarationValue;
     Binding* bindingValue;
@@ -50,14 +48,11 @@
     BindingGroup* bindingGroupValue;
     Member* memberValue;
     TypeDeclaration* typeDeclarationValue;
-    MatchCase* matchCaseValue;
 
     DeclarationList* declarationsValue;
-    BindingList* bindingsValue;
     ParameterList* parametersValue;
     ExpressionList* expressionsValue;
     MemberList* membersValue;
-    MatchCaseList* casesValue;
     SequenceList* sequenceValue;
     SequenceItem sequenceItemValue;
 
@@ -122,14 +117,13 @@
 %left OP_BOOL_AND
 %left OP_EQUAL_OR_EQUALS_SIGN OP_NOT_EQUAL OP_LT OP_LE OP_GT OP_GE
 %left OP_PLUS OP_MINUS
-%left OP_MUL OP_DIV OP_MOD
+%left OP_MUL OP_DIV
 %precedence UNARY
 
 %type <declarationsValue> declarations
 %type <declarationsValue> declaration_items
-%type <declarationValue> declaration resource_binding local_declaration
+%type <declarationValue> declaration local_declaration
 %type <bindingGroupValue> binding_group
-%type <bindingsValue> bindings
 %type <bindingValue> binding
 %type <parametersValue> parameters_opt parameters constructor_parameters constructor_fields
 %type <parameterValue> parameter parameter_fields parameter_field constructor_field
@@ -137,22 +131,19 @@
 %type <typeDeclarationValue> type_declaration
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member member_definition inheritance
-%type <exprValue> body sequence_expr sequence_end body_item else_opt guard_opt
+%type <exprValue> body sequence_expr sequence_end body_item else_opt
 %type <exprValue> expr application_expr postfix_expr atom_expr call_argument for_source
 %type <exprValue> literal numeric_literal constructor_body local_binding_expr signed_argument
 %type <sequenceValue> sequence_prefix
 %type <sequenceItemValue> sequence_item
 %type <expressionsValue> elements_opt elements
-%type <casesValue> match_cases
-%type <matchCaseValue> match_case
-%type <patternValue> pattern atomic_pattern for_pattern
 %type <text> qualified_name member_name
-%type <flags> rec_opt binding_modifiers access_opt member_modifier direction
+%type <flags> rec_opt binding_modifiers access_opt member_modifier
 
 %destructor { delete $$; } <text>
 %destructor { delete $$; } <id>
-%destructor { delete $$; } <exprValue> <patternValue> <typeValue> <declarationValue> <bindingValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue> <matchCaseValue>
-%destructor { deleteNodeList($$); } <declarationsValue> <bindingsValue> <parametersValue> <expressionsValue> <membersValue> <casesValue>
+%destructor { delete $$; } <exprValue> <typeValue> <declarationValue> <bindingValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue>
+%destructor { deleteNodeList($$); } <declarationsValue> <parametersValue> <expressionsValue> <membersValue>
 %destructor { deleteSequence($$); } <sequenceValue>
 %destructor { delete $$.expr; delete $$.localDeclaration; } <sequenceItemValue>
 
@@ -205,12 +196,8 @@ declaration:
     binding_group {
         $$ = $1;
     }
-    | resource_binding
     | type_declaration {
         $$ = $1;
-    }
-    | KW_EXCEPTION IDENTIFIER {
-        $$ = Declaration::exception(takeText($2));
     }
     | body_item {
         $$ = Declaration::expressionDecl($1);
@@ -242,11 +229,7 @@ access_opt:
 ;
 
 binding_group:
-    KW_LET rec_opt bindings {
-        if (!validateBindingGroup(*$3, $2, @1)) {
-            deleteNodeList($3);
-            YYERROR;
-        }
+    KW_LET rec_opt binding {
         $$ = BindingGroup::create($3, $2);
     }
 ;
@@ -260,25 +243,9 @@ rec_opt:
     }
 ;
 
-bindings:
-    binding {
-        $$ = new BindingList({$1});
-    }
-    | bindings KW_AND binding {
-        $1->push_back($3);
-        $$ = $1;
-    }
-;
-
 binding:
     binding_modifiers IDENTIFIER parameters_opt result_type_opt "=" body {
         $$ = Binding::create(takeText($2), $3, $4, $6, $1);
-    }
-;
-
-resource_binding:
-    KW_USE IDENTIFIER result_type_opt "=" body {
-        $$ = Declaration::resource(takeText($2), $3, $5);
     }
 ;
 
@@ -413,9 +380,6 @@ expr:
     | expr "/" expr {
         $$ = Expression::binOp(BinaryOperation::Divide, $1, $3);
     }
-    | expr "%" expr {
-        $$ = Expression::binOp(BinaryOperation::Modulo, $1, $3);
-    }
     | "-" expr %prec UNARY {
         $$ = resolveNegatedLiteral($2, @1, @2) ? $2 : Expression::unOp(UnaryOperation::Negate, $2);
     }
@@ -527,53 +491,10 @@ else_opt:
     }
 ;
 
-match_cases:
-    match_case {
-        $$ = new MatchCaseList({$1});
-    }
-    | match_cases match_case {
-        $1->push_back($2);
-        $$ = $1;
-    }
-;
-
-match_case:
-    "|" pattern guard_opt "->" body {
-        $$ = MatchCase::create($2, $3, $5);
-    }
-;
-
-guard_opt:
-    %empty {
-        $$ = nullptr;
-    }
-    | KW_WHEN expr {
-        $$ = $2;
-    }
-;
-
-direction:
-    KW_TO {
-        $$ = 0;
-    }
-    | KW_DOWNTO {
-        $$ = Descending;
-    }
-;
-
 for_source:
     expr
     | expr ".." expr {
         $$ = Expression::range($1, $3);
-    }
-;
-
-for_pattern:
-    IDENTIFIER {
-        $$ = Pattern::id(takeText($1));
-    }
-    | "_" {
-        $$ = Pattern::wildcard();
     }
 ;
 
@@ -599,29 +520,11 @@ body_item:
     | KW_IF expr KW_THEN body else_opt {
         $$ = Expression::makeIf($2, $4, $5);
     }
-    | KW_FUN parameters "->" body {
-        $$ = Expression::lambda($2, $4);
-    }
-    | KW_MATCH expr KW_WITH match_cases "$end" {
-        $$ = Expression::match($2, $4);
-    }
-    | KW_FUNCTION match_cases "$end" {
-        $$ = Expression::function($2);
-    }
     | KW_WHILE expr KW_DO body "$done" {
         $$ = Expression::makeWhile($2, $4);
     }
-    | KW_FOR IDENTIFIER "=" expr direction expr KW_DO body "$done" {
-        $$ = Expression::makeFor(takeText($2), $4, $6, $8, $5);
-    }
-    | KW_FOR for_pattern KW_IN for_source KW_DO body "$done" {
-        $$ = Expression::forEach($2, $4, $6);
-    }
-    | KW_TRY body KW_WITH match_cases "$end" "$done" {
-        $$ = Expression::tryWith($2, $4);
-    }
-    | KW_TRY body KW_FINALLY body "$done" {
-        $$ = Expression::tryFinally($2, $4);
+    | KW_FOR IDENTIFIER KW_IN for_source KW_DO body "$done" {
+        $$ = Expression::forEach(Pattern::id(takeText($2)), $4, $6);
     }
 ;
 
@@ -645,7 +548,6 @@ local_binding_expr:
 
 local_declaration:
     binding_group { $$ = $1; }
-    | resource_binding
 ;
 
 sequence_prefix:
@@ -705,45 +607,6 @@ call_argument:
     }
     | expr ":" type_expr {
         $$ = Expression::annotation($1, $3);
-    }
-;
-
-/* ----- образцы ----- */
-
-pattern:
-    atomic_pattern
-    | pattern "," atomic_pattern {
-        $$ = Pattern::tuple($1, $3);
-    }
-;
-
-atomic_pattern:
-    qualified_name {
-        $$ = Pattern::id(takeText($1));
-    }
-    | "_" {
-        $$ = Pattern::wildcard();
-    }
-    | literal {
-        $$ = Pattern::literal($1);
-    }
-    | "-" numeric_literal {
-        if (!resolveNegatedLiteral($2, @1, @2)) $2->flags |= Negative;
-        $$ = Pattern::literal($2);
-    }
-    | "+" numeric_literal {
-        $$ = Pattern::literal($2);
-    }
-    | "(" ")" {
-        $$ = Pattern::unit();
-    }
-    | "(" pattern ")" {
-        $$ = $2;
-        $$->flags |= Parenthesized;
-    }
-    | "(" IDENTIFIER ":" type_expr ")" {
-        $$ = Pattern::id(takeText($2), $4);
-        $$->flags |= Parenthesized;
     }
 ;
 

@@ -149,7 +149,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 36 "src/parser/grammar.y"
+#line 35 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;
@@ -159,7 +159,6 @@ union YYSTYPE
     double floating;
 
     Expression* exprValue;
-    Pattern* patternValue;
     TypeNode* typeValue;
     Declaration* declarationValue;
     Binding* bindingValue;
@@ -167,20 +166,17 @@ union YYSTYPE
     BindingGroup* bindingGroupValue;
     Member* memberValue;
     TypeDeclaration* typeDeclarationValue;
-    MatchCase* matchCaseValue;
 
     DeclarationList* declarationsValue;
-    BindingList* bindingsValue;
     ParameterList* parametersValue;
     ExpressionList* expressionsValue;
     MemberList* membersValue;
-    MatchCaseList* casesValue;
     SequenceList* sequenceValue;
     SequenceItem sequenceItemValue;
 
     unsigned flags;
 
-#line 184 "src/parser/grammar.tab.h"
+#line 180 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -218,6 +214,6 @@ int yyparse (void);
     void resetParser();
     Program* takeProgram();
 
-#line 222 "src/parser/grammar.tab.h"
+#line 218 "src/parser/grammar.tab.h"
 
 #endif /* !YY_YY_SRC_PARSER_GRAMMAR_TAB_H_INCLUDED  */
