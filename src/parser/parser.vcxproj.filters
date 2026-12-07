@@ -23,12 +23,6 @@
     <ClCompile Include="..\lexer\lex.yy.cpp">
       <Filter>Исходные файлы</Filter>
     </ClCompile>
-    <ClCompile Include="..\lexer\layout.cpp">
-      <Filter>Исходные файлы</Filter>
-    </ClCompile>
-    <ClCompile Include="..\lexer\layout_context.cpp">
-      <Filter>Исходные файлы</Filter>
-    </ClCompile>
     <ClCompile Include="..\lexer\Token.cpp">
       <Filter>Исходные файлы</Filter>
     </ClCompile>

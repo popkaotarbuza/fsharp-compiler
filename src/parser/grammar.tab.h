@@ -63,84 +63,69 @@ extern int yydebug;
     YYerror = 256,                 /* error  */
     YYUNDEF = 257,                 /* "invalid token"  */
     KW_ABSTRACT = 258,             /* KW_ABSTRACT  */
-    KW_AND = 259,                  /* KW_AND  */
-    KW_BASE = 260,                 /* KW_BASE  */
-    KW_DEFAULT = 261,              /* KW_DEFAULT  */
-    KW_DO = 262,                   /* KW_DO  */
-    KW_DOWNTO = 263,               /* KW_DOWNTO  */
-    KW_ELIF = 264,                 /* KW_ELIF  */
-    KW_ELSE = 265,                 /* KW_ELSE  */
-    KW_EXCEPTION = 266,            /* KW_EXCEPTION  */
-    KW_FINALLY = 267,              /* KW_FINALLY  */
+    KW_BASE = 259,                 /* KW_BASE  */
+    KW_BEGIN = 260,                /* "begin"  */
+    KW_CLASS = 261,                /* "class"  */
+    KW_DEFAULT = 262,              /* KW_DEFAULT  */
+    KW_DO = 263,                   /* KW_DO  */
+    KW_DONE = 264,                 /* "done"  */
+    KW_ELIF = 265,                 /* KW_ELIF  */
+    KW_ELSE = 266,                 /* KW_ELSE  */
+    KW_END = 267,                  /* "end"  */
     KW_FOR = 268,                  /* KW_FOR  */
-    KW_FUN = 269,                  /* KW_FUN  */
-    KW_FUNCTION = 270,             /* KW_FUNCTION  */
-    KW_IF = 271,                   /* KW_IF  */
-    KW_IN = 272,                   /* KW_IN  */
-    KW_INHERIT = 273,              /* KW_INHERIT  */
-    KW_LET = 274,                  /* KW_LET  */
-    KW_MATCH = 275,                /* KW_MATCH  */
-    KW_MEMBER = 276,               /* KW_MEMBER  */
-    KW_MUTABLE = 277,              /* KW_MUTABLE  */
-    KW_NEW = 278,                  /* KW_NEW  */
-    KW_OVERRIDE = 279,             /* KW_OVERRIDE  */
-    KW_PRIVATE = 280,              /* KW_PRIVATE  */
-    KW_PUBLIC = 281,               /* KW_PUBLIC  */
-    KW_REC = 282,                  /* KW_REC  */
-    KW_THEN = 283,                 /* KW_THEN  */
-    KW_TO = 284,                   /* KW_TO  */
-    KW_TRY = 285,                  /* KW_TRY  */
-    KW_TYPE = 286,                 /* KW_TYPE  */
-    KW_USE = 287,                  /* KW_USE  */
-    KW_WHEN = 288,                 /* KW_WHEN  */
-    KW_WHILE = 289,                /* KW_WHILE  */
-    KW_WITH = 290,                 /* KW_WITH  */
-    BOOL_TRUE = 291,               /* BOOL_TRUE  */
-    BOOL_FALSE = 292,              /* BOOL_FALSE  */
-    NEWLINE = 293,                 /* NEWLINE  */
-    WILDCARD = 294,                /* "_"  */
-    INT_LITERAL = 295,             /* INT_LITERAL  */
-    FLOAT64_LITERAL = 296,         /* FLOAT64_LITERAL  */
-    IDENTIFIER = 297,              /* IDENTIFIER  */
-    STRING_LITERAL = 298,          /* STRING_LITERAL  */
-    CHAR_LITERAL = 299,            /* CHAR_LITERAL  */
-    RESERVED_WORD = 300,           /* RESERVED_WORD  */
-    OP_PLUS = 301,                 /* "+"  */
-    OP_MINUS = 302,                /* "-"  */
-    OP_MUL = 303,                  /* "*"  */
-    OP_DIV = 304,                  /* "/"  */
-    OP_MOD = 305,                  /* "%"  */
-    OP_EQUAL_OR_EQUALS_SIGN = 306, /* "="  */
-    OP_NOT_EQUAL = 307,            /* "<>"  */
-    OP_LT = 308,                   /* "<"  */
-    OP_LE = 309,                   /* "<="  */
-    OP_GT = 310,                   /* ">"  */
-    OP_GE = 311,                   /* ">="  */
-    OP_ASSIGN = 312,               /* "<-"  */
-    OP_BOOL_AND = 313,             /* "&&"  */
-    OP_BOOL_OR = 314,              /* "||"  */
-    ARG_PLUS = 315,                /* ARG_PLUS  */
-    ARG_MINUS = 316,               /* ARG_MINUS  */
-    ARROW = 317,                   /* "->"  */
-    DOT = 318,                     /* "."  */
-    RANGE = 319,                   /* ".."  */
-    COLON = 320,                   /* ":"  */
-    LPAREN = 321,                  /* "("  */
-    RPAREN = 322,                  /* ")"  */
-    LBRACKET = 323,                /* "["  */
-    RBRACKET = 324,                /* "]"  */
-    ARRAY_START = 325,             /* "[|"  */
-    ARRAY_END = 326,               /* "|]"  */
-    COMMA = 327,                   /* ","  */
-    SEMICOLON = 328,               /* ";"  */
-    BAR = 329,                     /* "|"  */
-    OBLOCKBEGIN = 330,             /* "$begin"  */
-    OBLOCKEND = 331,               /* "$end"  */
-    OBLOCKSEP = 332,               /* "$sep"  */
-    ODECLEND = 333,                /* "$in"  */
-    ODONE = 334,                   /* "$done"  */
-    HIGH_PRECEDENCE_APP = 335,     /* "$app"  */
-    UNARY = 336                    /* UNARY  */
+    KW_IF = 269,                   /* KW_IF  */
+    KW_IN = 270,                   /* KW_IN  */
+    KW_INHERIT = 271,              /* KW_INHERIT  */
+    KW_LET = 272,                  /* KW_LET  */
+    KW_MEMBER = 273,               /* KW_MEMBER  */
+    KW_MUTABLE = 274,              /* KW_MUTABLE  */
+    KW_NEW = 275,                  /* KW_NEW  */
+    KW_OVERRIDE = 276,             /* KW_OVERRIDE  */
+    KW_PRIVATE = 277,              /* KW_PRIVATE  */
+    KW_PUBLIC = 278,               /* KW_PUBLIC  */
+    KW_REC = 279,                  /* KW_REC  */
+    KW_THEN = 280,                 /* KW_THEN  */
+    KW_TYPE = 281,                 /* KW_TYPE  */
+    KW_WHILE = 282,                /* KW_WHILE  */
+    BOOL_TRUE = 283,               /* BOOL_TRUE  */
+    BOOL_FALSE = 284,              /* BOOL_FALSE  */
+    WILDCARD = 285,                /* "_"  */
+    INT_LITERAL = 286,             /* INT_LITERAL  */
+    FLOAT64_LITERAL = 287,         /* FLOAT64_LITERAL  */
+    IDENTIFIER = 288,              /* IDENTIFIER  */
+    STRING_LITERAL = 289,          /* STRING_LITERAL  */
+    CHAR_LITERAL = 290,            /* CHAR_LITERAL  */
+    RESERVED_WORD = 291,           /* RESERVED_WORD  */
+    OP_PLUS = 292,                 /* "+"  */
+    OP_MINUS = 293,                /* "-"  */
+    OP_MUL = 294,                  /* "*"  */
+    OP_DIV = 295,                  /* "/"  */
+    OP_EQUAL_OR_EQUALS_SIGN = 296, /* "="  */
+    OP_NOT_EQUAL = 297,            /* "<>"  */
+    OP_LT = 298,                   /* "<"  */
+    OP_LE = 299,                   /* "<="  */
+    OP_GT = 300,                   /* ">"  */
+    OP_GE = 301,                   /* ">="  */
+    OP_ASSIGN = 302,               /* "<-"  */
+    OP_BOOL_AND = 303,             /* "&&"  */
+    OP_BOOL_OR = 304,              /* "||"  */
+    ARROW = 305,                   /* "->"  */
+    DOT = 306,                     /* "."  */
+    RANGE = 307,                   /* ".."  */
+    COLON = 308,                   /* ":"  */
+    LPAREN = 309,                  /* "("  */
+    CALL_LPAREN = 310,             /* "adjacent ("  */
+    RPAREN = 311,                  /* ")"  */
+    LBRACKET = 312,                /* "["  */
+    RBRACKET = 313,                /* "]"  */
+    ARRAY_START = 314,             /* "[|"  */
+    ARRAY_END = 315,               /* "|]"  */
+    COMMA = 316,                   /* ","  */
+    SEMICOLON = 317,               /* ";"  */
+    DOUBLE_SEMICOLON = 318,        /* ";;"  */
+    BAR = 319,                     /* "|"  */
+    OPEN_BRANCHES = 320,           /* OPEN_BRANCHES  */
+    UNARY = 321                    /* UNARY  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -149,7 +134,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 35 "src/parser/grammar.y"
+#line 56 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;
@@ -161,7 +146,6 @@ union YYSTYPE
     Expression* exprValue;
     TypeNode* typeValue;
     Declaration* declarationValue;
-    Binding* bindingValue;
     Parameter* parameterValue;
     BindingGroup* bindingGroupValue;
     Member* memberValue;
@@ -172,11 +156,10 @@ union YYSTYPE
     ExpressionList* expressionsValue;
     MemberList* membersValue;
     SequenceList* sequenceValue;
-    SequenceItem sequenceItemValue;
 
     unsigned flags;
 
-#line 180 "src/parser/grammar.tab.h"
+#line 163 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -214,6 +197,6 @@ int yyparse (void);
     void resetParser();
     Program* takeProgram();
 
-#line 218 "src/parser/grammar.tab.h"
+#line 201 "src/parser/grammar.tab.h"
 
 #endif /* !YY_YY_SRC_PARSER_GRAMMAR_TAB_H_INCLUDED  */

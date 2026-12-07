@@ -26,9 +26,6 @@ struct Token {
 // Забирает семантическое значение у Bison или сканера и обнуляет источник
 Token adoptToken(int code, YYSTYPE& source, YYLTYPE loc, bool hidden = false);
 
-// Передаёт владение и оставляет исходный токен пустым
-Token takeToken(Token& source);
-
 // Возвращает имя терминального символа
 const char* tokenName(int kind);
 std::string reservedWordMessage(const std::string& word);
