@@ -1,5 +1,4 @@
 #include "grammar.tab.h"
-#include "../lexer/lexer.hpp"
 #include <cstdio>
 #include <limits>
 #include <utility>
@@ -8,7 +7,6 @@
 // ----- Состояние разбора -----
 
 Program* programRoot;                       // Корень последнего успешно разобранного дерева
-bool hasSyntaxErrors;
 std::vector<Error> errors;                  // Диагностические сообщения текущего разбора
 
 std::vector<YYLTYPE> pendingInt32Minimums; // Координаты величин, ещё не разрешённых унарным минусом
@@ -17,7 +15,6 @@ std::vector<YYLTYPE> pendingInt32Minimums; // Координаты величи�
 void resetParser()
 {
     delete takeProgram();
-    hasSyntaxErrors = false;
     errors.clear();
     pendingInt32Minimums.clear();
 }
@@ -36,7 +33,6 @@ Program* takeProgram()
 // Сохраняет и печатает ошибку, не оставляя ошибочное дерево доступным
 void reportSyntaxError(const char* message, const YYLTYPE& location)
 {
-    hasSyntaxErrors = true;
     delete takeProgram();
     std::fprintf(stderr, "SyntaxError: %s at line %d, column %d\n", message, location.first_line, location.first_column);
     errors.push_back({message, location.first_line, location.first_column});
@@ -102,7 +98,6 @@ bool validateIntegerLiterals()
 // Забирает содержимое строки сканера и удаляет временный объект
 std::string takeText(std::string* text)
 {
-    if (!text) return {};
     std::string value = std::move(*text);
     delete text;
     return value;
@@ -528,7 +523,7 @@ Parameter* Parameter::unit() {
 }
 
 Parameter* Parameter::tuple(Parameter* left, Parameter* right) {
-    if (left && left->type == ParameterType::Tuple && !(left->flags & Parenthesized)) {
+    if (left && left->type == ParameterType::Tuple) {
         left->elements.push_back(right);
 
         return left;

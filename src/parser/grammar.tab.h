@@ -134,7 +134,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 56 "src/parser/grammar.y"
+#line 55 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;
@@ -191,12 +191,11 @@ int yyparse (void);
 #line 12 "src/parser/grammar.y"
 
     extern Program* programRoot;
-    extern bool hasSyntaxErrors;
     extern std::vector<Error> errors;
 
     void resetParser();
     Program* takeProgram();
 
-#line 201 "src/parser/grammar.tab.h"
+#line 200 "src/parser/grammar.tab.h"
 
 #endif /* !YY_YY_SRC_PARSER_GRAMMAR_TAB_H_INCLUDED  */

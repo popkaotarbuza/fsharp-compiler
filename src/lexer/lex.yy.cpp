@@ -3130,10 +3130,6 @@ char decodeTextEscape(char code) {
     /* ----- преобразование чисел ----- */
 
 void stripUnderscores(const char* src, char* out, size_t cap) {
-    if (cap == 0) {
-        return;
-    }
-
     size_t written = 0;
     for (size_t i = 0; src[i] != '\0' && written + 1 < cap; ++i) {
         if (src[i] != '_') {

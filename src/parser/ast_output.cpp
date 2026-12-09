@@ -7,7 +7,7 @@
 #include <sstream>
 #include <utility>
 
-static const char* operationName(UnaryOperation op) {
+const char* operationName(UnaryOperation op) {
     switch (op) {
     case UnaryOperation::Negate: return "-";
     case UnaryOperation::Positive: return "+";
@@ -16,7 +16,7 @@ static const char* operationName(UnaryOperation op) {
     return "";
 }
 
-static const char* operationName(BinaryOperation op) {
+const char* operationName(BinaryOperation op) {
     switch (op) {
     case BinaryOperation::BooleanOr: return "||";
     case BinaryOperation::BooleanAnd: return "&&";
@@ -35,7 +35,7 @@ static const char* operationName(BinaryOperation op) {
     return "";
 }
 
-static std::string literalValueText(const Expression& n) {
+std::string literalValueText(const Expression& n) {
     std::ostringstream value;
     value.imbue(std::locale::classic());
 
@@ -57,8 +57,6 @@ static std::string literalValueText(const Expression& n) {
 
     return value.str();
 }
-
-namespace {
 
 // Описываем только текущий узел, не копируя его потомков
 struct NodeView {
@@ -243,8 +241,6 @@ std::string escapeDot(const std::string& value) {
     }
     return result;
 }
-
-} // Конец внутреннего пространства имён
 
 std::string nodeValue(const Node& value) {
     switch (value.category) {

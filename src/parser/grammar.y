@@ -11,7 +11,6 @@
 
 %code provides {
     extern Program* programRoot;
-    extern bool hasSyntaxErrors;
     extern std::vector<Error> errors;
 
     void resetParser();
@@ -32,7 +31,7 @@
     void deleteSequence(SequenceList* sequence);
 
     bool finishProgram(DeclarationList* declarations) {
-        if (lexerIsFailed() || hasSyntaxErrors || !validateIntegerLiterals()) {
+        if (lexerIsFailed() || !errors.empty() || !validateIntegerLiterals()) {
             deleteNodeList(declarations);
             return false;
         }

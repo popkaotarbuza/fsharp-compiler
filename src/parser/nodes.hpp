@@ -335,7 +335,7 @@ private:
 struct Binding : Node {
 public:
     // Создаёт связывание с параметрами и телом
-    static Binding* create(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags = 0);
+    static Binding* create(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags);
 
     // Удаляет параметры, тип результата и тело связывания
     ~Binding() override;
@@ -372,7 +372,7 @@ protected:
 struct BindingGroup : Declaration {
 public:
     // Создаёт группу с одним связыванием
-    static BindingGroup* create(Binding*, unsigned flags = 0);
+    static BindingGroup* create(Binding*, unsigned flags);
 
     // Удаляет принадлежащее группе связывание
     ~BindingGroup() override;
@@ -387,7 +387,7 @@ private:
 struct TypeDeclaration : Declaration {
 public:
     // Создаёт объявление типа
-    static TypeDeclaration* create(std::string name, ParameterList*, TypeNode* definition, unsigned flags = 0);
+    static TypeDeclaration* create(std::string name, ParameterList*, TypeNode* definition, unsigned flags);
 
     // Удаляет определение типа и параметры первичного конструктора
     ~TypeDeclaration() override;
@@ -419,13 +419,13 @@ public:
     static Member* inherit(Expression* baseConstructor);
 
     // Создаёт дополнительный конструктор
-    static Member* constructor(ParameterList*, Expression* body, unsigned flags = 0);
+    static Member* constructor(ParameterList*, Expression* body, unsigned flags);
 
     // Создаёт абстрактный член с сигнатурой
-    static Member* abstract(std::string name, TypeNode* type, unsigned flags = 0);
+    static Member* abstract(std::string name, TypeNode* type, unsigned flags);
 
     // Создаёт метод или свойство с телом
-    static Member* method(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags = 0);
+    static Member* method(std::string name, ParameterList*, TypeNode* resultType, Expression* body, unsigned flags);
 
     // Удаляет параметры, тело и связывания
     ~Member() override;

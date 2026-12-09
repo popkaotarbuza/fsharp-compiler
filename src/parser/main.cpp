@@ -32,7 +32,7 @@ int main(int argc, char** argv)
         yyin = source;
         resetLexer();
         yydebug = trace;
-        if (yyparse() == 0 && !hasSyntaxErrors && programRoot) {
+        if (yyparse() == 0 && programRoot) {
             std::ofstream file;
             if (outputFile) {
                 file.open(argv[3], std::ios::binary);
