@@ -18,8 +18,9 @@ x86/
 *.ilk
 *.exe
 
-# Generated lexer test report
-tests/lexer/test_report.txt
+# Отчёты
+/tests/lexer/report.txt
+/tests/parser/report.txt
 /src/parser/grammar.generated.output
 
 # Исполняемые файлы

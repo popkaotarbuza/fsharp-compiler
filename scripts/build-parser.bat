@@ -1,11 +1,13 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "root=%~dp0.."
+set "bin=%root%\src\x64\Debug"
 
 if "%~1"=="" goto build
 if /i "%~1"=="--generate-only" goto generate
+if /i "%~1"=="--report" goto report
 
-echo Usage: build-parser.bat [--generate-only] 1>&2
+echo Usage: build-parser.bat [--generate-only ^| --report] 1>&2
 exit /b 2
 
 :build
@@ -44,3 +46,41 @@ exit /b 2
 popd
 exit /b 1
 
+:report
+if not exist "%bin%\lexer.exe" goto missingBinaries
+if not exist "%bin%\parser.exe" goto missingBinaries
+
+call :writeReport lexer
+if errorlevel 1 exit /b 2
+call :writeReport parser
+if errorlevel 1 exit /b 2
+
+echo Reports: tests\lexer\report.txt and tests\parser\report.txt
+exit /b 0
+
+:missingBinaries
+echo Build Debug x64 first. 1>&2
+exit /b 2
+
+:writeReport
+if not exist "%root%\tests\%~1\*.fs" (
+    echo No .fs files in tests\%~1. 1>&2
+    exit /b 2
+)
+set "report=%root%\tests\%~1\report.txt"
+>"%report%" echo %~1 report
+if errorlevel 1 exit /b 2
+for %%F in ("%root%\tests\%~1\*.fs") do call :runSample "%~1" "%%~fF"
+exit /b 0
+
+:runSample
+>>"%report%" echo.
+>>"%report%" echo ==== %~nx2 ====
+if /i "%~1"=="lexer" (
+    "%bin%\lexer.exe" "%~2" >>"%report%" 2>&1
+) else (
+    "%bin%\parser.exe" "%~2" --xml >>"%report%" 2>&1
+)
+set "sampleExit=%errorlevel%"
+>>"%report%" echo exit code: %sampleExit%
+exit /b 0
