@@ -1,6 +1,6 @@
 # Скрытая папка настроек Visual Studio
 .vs/
-fsharp-compiler.vcxproj.user
+*.vcxproj.user
 
 # Папки с результатами компиляции (бинарники и объектные файлы)
 Debug/
