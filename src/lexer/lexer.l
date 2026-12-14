@@ -40,8 +40,7 @@ RESERVED        and|as|assert|delegate|downcast|downto|exception|extern|finally|
     #include "Token.h"
     #include "Literals.h"
     #include "lexer.hpp"
-    enum class ScannerState { Reading, Exhausted, Failed };
-    ScannerState scannerState = ScannerState::Reading;                      // Текущее состояние сканера
+    bool scannerFailed = false;
 
     std::queue<Token> tokens;                                               // Очередь токенов, созданных при раскрытии интерполяции
 
@@ -88,7 +87,7 @@ RESERVED        and|as|assert|delegate|downcast|downto|exception|extern|finally|
 
     // Flex выполняет этот код при каждом входе в сгенерированный yylex.
     lastWasVirtual = false;
-    if (scannerState != ScannerState::Reading) {
+    if (scannerFailed) {
         yylval = {};
         return 0;
     }
@@ -430,7 +429,7 @@ false                                                           { return emitSim
 
 int lexerError(const char* message, YYLTYPE location) {
     std::fprintf(stderr, "LexicalError: %s at line %d, column %d\n", message, location.first_line, location.first_column);
-    scannerState = ScannerState::Failed;
+    scannerFailed = true;
 
     clearPendingTokens();
     interpolations.clear();
@@ -483,8 +482,6 @@ int popToken() {
 }
 
 int finishScanner() {
-    scannerState = ScannerState::Exhausted;
-
     yylval = {};
     yylloc = {inputLine, inputColumn, inputLine, inputColumn};
     lastWasVirtual = false;
@@ -573,7 +570,7 @@ void resetLexer() {
     inputLine = inputColumn = 1;
     stringStart = yylloc = YYLTYPE{1, 1, 1, 1};
 
-    scannerState = ScannerState::Reading;
+    scannerFailed = false;
     lastWasVirtual = false;
     previousKind = 0;
     previousLocation = yylloc;
@@ -581,8 +578,7 @@ void resetLexer() {
     yylval = YYSTYPE{};
 }
 
-bool lexerIsExhausted() { return scannerState == ScannerState::Exhausted; }
-bool lexerIsFailed() { return scannerState == ScannerState::Failed; }
+bool lexerIsFailed() { return scannerFailed; }
 
 Token takeLexerToken(int kind) {
     return adoptToken(kind, yylval, yylloc, lastWasVirtual);

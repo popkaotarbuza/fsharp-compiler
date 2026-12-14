@@ -839,8 +839,7 @@ char *yytext;
     #include "Token.h"
     #include "Literals.h"
     #include "lexer.hpp"
-    enum class ScannerState { Reading, Exhausted, Failed };
-    ScannerState scannerState = ScannerState::Reading;                      // Текущее состояние сканера
+    bool scannerFailed = false;
 
     std::queue<Token> tokens;                                               // Очередь токенов, созданных при раскрытии интерполяции
 
@@ -877,8 +876,8 @@ char *yytext;
 
     int lexerError(const char* message, YYLTYPE location);
 
+#line 879 "src/lexer/lex.yy.cpp"
 #line 880 "src/lexer/lex.yy.cpp"
-#line 881 "src/lexer/lex.yy.cpp"
 
 #define INITIAL 0
 #define MULTILINE_COMMENT 1
@@ -1108,17 +1107,17 @@ YY_DECL
 		}
 
 	{
-#line 83 "src/lexer/lexer.l"
+#line 82 "src/lexer/lexer.l"
 
 
 
-#line 87 "src/lexer/lexer.l"
+#line 86 "src/lexer/lexer.l"
     // Правила STRING и CHARACTER читают литерал целиком до возврата из yylex
     std::string stringBuffer;
 
     // Flex выполняет этот код при каждом входе в сгенерированный yylex.
     lastWasVirtual = false;
-    if (scannerState != ScannerState::Reading) {
+    if (scannerFailed) {
         yylval = {};
         return 0;
     }
@@ -1127,7 +1126,7 @@ YY_DECL
 
     /* ----- ключевые слова ----- */
 
-#line 1130 "src/lexer/lex.yy.cpp"
+#line 1129 "src/lexer/lex.yy.cpp"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -1182,132 +1181,132 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 101 "src/lexer/lexer.l"
+#line 100 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_ABSTRACT); }
 	YY_BREAK
 case 2:
 YY_RULE_SETUP
-#line 102 "src/lexer/lexer.l"
+#line 101 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_BASE); }
 	YY_BREAK
 case 3:
 YY_RULE_SETUP
-#line 103 "src/lexer/lexer.l"
+#line 102 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_BEGIN); }
 	YY_BREAK
 case 4:
 YY_RULE_SETUP
-#line 104 "src/lexer/lexer.l"
+#line 103 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_CLASS); }
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 105 "src/lexer/lexer.l"
+#line 104 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_DEFAULT); }
 	YY_BREAK
 case 6:
 YY_RULE_SETUP
-#line 106 "src/lexer/lexer.l"
+#line 105 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_DO); }
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 107 "src/lexer/lexer.l"
+#line 106 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_DONE); }
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 108 "src/lexer/lexer.l"
+#line 107 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_ELIF); }
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 109 "src/lexer/lexer.l"
+#line 108 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_ELSE); }
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 110 "src/lexer/lexer.l"
+#line 109 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_END); }
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 111 "src/lexer/lexer.l"
+#line 110 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_FOR); }
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 112 "src/lexer/lexer.l"
+#line 111 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_IF); }
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 113 "src/lexer/lexer.l"
+#line 112 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_IN); }
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 114 "src/lexer/lexer.l"
+#line 113 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_INHERIT); }
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 115 "src/lexer/lexer.l"
+#line 114 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_LET); }
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 116 "src/lexer/lexer.l"
+#line 115 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_MEMBER); }
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 117 "src/lexer/lexer.l"
+#line 116 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_MUTABLE); }
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 118 "src/lexer/lexer.l"
+#line 117 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_NEW); }
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 119 "src/lexer/lexer.l"
+#line 118 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_OVERRIDE); }
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 120 "src/lexer/lexer.l"
+#line 119 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_PRIVATE); }
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 121 "src/lexer/lexer.l"
+#line 120 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_PUBLIC); }
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 122 "src/lexer/lexer.l"
+#line 121 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_REC); }
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 123 "src/lexer/lexer.l"
+#line 122 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_THEN); }
 	YY_BREAK
 case 24:
 YY_RULE_SETUP
-#line 124 "src/lexer/lexer.l"
+#line 123 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_TYPE); }
 	YY_BREAK
 case 25:
 YY_RULE_SETUP
-#line 125 "src/lexer/lexer.l"
+#line 124 "src/lexer/lexer.l"
 { return emitSimpleToken(KW_WHILE); }
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 127 "src/lexer/lexer.l"
+#line 126 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     yylval.text = new std::string(yytext, yyleng);
@@ -1316,23 +1315,23 @@ YY_RULE_SETUP
 	YY_BREAK
 case 27:
 YY_RULE_SETUP
-#line 133 "src/lexer/lexer.l"
+#line 132 "src/lexer/lexer.l"
 { return emitSimpleToken(BOOL_TRUE); }
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 134 "src/lexer/lexer.l"
+#line 133 "src/lexer/lexer.l"
 { return emitSimpleToken(BOOL_FALSE); }
 	YY_BREAK
 /* ----- идентификаторы ----- */
 case 29:
 YY_RULE_SETUP
-#line 138 "src/lexer/lexer.l"
+#line 137 "src/lexer/lexer.l"
 { return emitSimpleToken(WILDCARD); }
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 139 "src/lexer/lexer.l"
+#line 138 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     yylval.id = new std::string(yytext, yyleng);
@@ -1342,72 +1341,72 @@ YY_RULE_SETUP
 /* ----- операторы ----- */
 case 31:
 YY_RULE_SETUP
-#line 147 "src/lexer/lexer.l"
+#line 146 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_PLUS); }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 148 "src/lexer/lexer.l"
+#line 147 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_MINUS); }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 149 "src/lexer/lexer.l"
+#line 148 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_MUL); }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 150 "src/lexer/lexer.l"
+#line 149 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_DIV); }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 151 "src/lexer/lexer.l"
+#line 150 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_EQUAL_OR_EQUALS_SIGN); }
 	YY_BREAK
 case 36:
 YY_RULE_SETUP
-#line 152 "src/lexer/lexer.l"
+#line 151 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_NOT_EQUAL); }
 	YY_BREAK
 case 37:
 YY_RULE_SETUP
-#line 153 "src/lexer/lexer.l"
+#line 152 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_LT); }
 	YY_BREAK
 case 38:
 YY_RULE_SETUP
-#line 154 "src/lexer/lexer.l"
+#line 153 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_LE); }
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
-#line 155 "src/lexer/lexer.l"
+#line 154 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_GT); }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
-#line 156 "src/lexer/lexer.l"
+#line 155 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_GE); }
 	YY_BREAK
 case 41:
 YY_RULE_SETUP
-#line 157 "src/lexer/lexer.l"
+#line 156 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_ASSIGN); }
 	YY_BREAK
 case 42:
 YY_RULE_SETUP
-#line 158 "src/lexer/lexer.l"
+#line 157 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_BOOL_AND); }
 	YY_BREAK
 case 43:
 YY_RULE_SETUP
-#line 159 "src/lexer/lexer.l"
+#line 158 "src/lexer/lexer.l"
 { return emitSimpleToken(OP_BOOL_OR); }
 	YY_BREAK
 case 44:
 YY_RULE_SETUP
-#line 160 "src/lexer/lexer.l"
+#line 159 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     return lexerError("'::' is not allowed in the F# subset", yylloc);
@@ -1416,27 +1415,27 @@ YY_RULE_SETUP
 /* ----- синтаксические знаки ----- */
 case 45:
 YY_RULE_SETUP
-#line 167 "src/lexer/lexer.l"
+#line 166 "src/lexer/lexer.l"
 { return emitSimpleToken(ARROW); }
 	YY_BREAK
 case 46:
 YY_RULE_SETUP
-#line 168 "src/lexer/lexer.l"
+#line 167 "src/lexer/lexer.l"
 { return emitSimpleToken(DOT); }
 	YY_BREAK
 case 47:
 YY_RULE_SETUP
-#line 169 "src/lexer/lexer.l"
+#line 168 "src/lexer/lexer.l"
 { return emitSimpleToken(RANGE); }
 	YY_BREAK
 case 48:
 YY_RULE_SETUP
-#line 170 "src/lexer/lexer.l"
+#line 169 "src/lexer/lexer.l"
 { return emitSimpleToken(COLON); }
 	YY_BREAK
 case 49:
 YY_RULE_SETUP
-#line 171 "src/lexer/lexer.l"
+#line 170 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     return emitToken(adjacentCall() ? CALL_LPAREN : LPAREN);
@@ -1444,47 +1443,47 @@ YY_RULE_SETUP
 	YY_BREAK
 case 50:
 YY_RULE_SETUP
-#line 175 "src/lexer/lexer.l"
+#line 174 "src/lexer/lexer.l"
 { return emitSimpleToken(RPAREN); }
 	YY_BREAK
 case 51:
 YY_RULE_SETUP
-#line 176 "src/lexer/lexer.l"
+#line 175 "src/lexer/lexer.l"
 { return emitSimpleToken(LBRACKET); }
 	YY_BREAK
 case 52:
 YY_RULE_SETUP
-#line 177 "src/lexer/lexer.l"
+#line 176 "src/lexer/lexer.l"
 { return emitSimpleToken(RBRACKET); }
 	YY_BREAK
 case 53:
 YY_RULE_SETUP
-#line 178 "src/lexer/lexer.l"
+#line 177 "src/lexer/lexer.l"
 { return emitSimpleToken(ARRAY_START); }
 	YY_BREAK
 case 54:
 YY_RULE_SETUP
-#line 179 "src/lexer/lexer.l"
+#line 178 "src/lexer/lexer.l"
 { return emitSimpleToken(ARRAY_END); }
 	YY_BREAK
 case 55:
 YY_RULE_SETUP
-#line 180 "src/lexer/lexer.l"
+#line 179 "src/lexer/lexer.l"
 { return emitSimpleToken(COMMA); }
 	YY_BREAK
 case 56:
 YY_RULE_SETUP
-#line 181 "src/lexer/lexer.l"
+#line 180 "src/lexer/lexer.l"
 { return emitSimpleToken(DOUBLE_SEMICOLON); }
 	YY_BREAK
 case 57:
 YY_RULE_SETUP
-#line 182 "src/lexer/lexer.l"
+#line 181 "src/lexer/lexer.l"
 { return emitSimpleToken(SEMICOLON); }
 	YY_BREAK
 case 58:
 YY_RULE_SETUP
-#line 183 "src/lexer/lexer.l"
+#line 182 "src/lexer/lexer.l"
 { return emitSimpleToken(BAR); }
 	YY_BREAK
 /* ----- числа ----- */
@@ -1494,12 +1493,12 @@ case 59:
 (yy_c_buf_p) = yy_cp -= 2;
 YY_DO_BEFORE_ACTION; /* set up yytext again */
 YY_RULE_SETUP
-#line 188 "src/lexer/lexer.l"
+#line 187 "src/lexer/lexer.l"
 { return convertInteger(yytext, 10); }
 	YY_BREAK
 case 60:
 YY_RULE_SETUP
-#line 189 "src/lexer/lexer.l"
+#line 188 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     return lexerError("only unsuffixed float literals are allowed", yylloc);
@@ -1507,12 +1506,12 @@ YY_RULE_SETUP
 	YY_BREAK
 case 61:
 YY_RULE_SETUP
-#line 193 "src/lexer/lexer.l"
+#line 192 "src/lexer/lexer.l"
 { return convertToFloat(yytext); }
 	YY_BREAK
 case 62:
 YY_RULE_SETUP
-#line 194 "src/lexer/lexer.l"
+#line 193 "src/lexer/lexer.l"
 {
                                                                     int base = 10;
                                                                     if (yytext[0] == '0') {
@@ -1526,14 +1525,14 @@ YY_RULE_SETUP
                                                                 }
 	YY_BREAK
 case 63:
-#line 206 "src/lexer/lexer.l"
+#line 205 "src/lexer/lexer.l"
 case 64:
-#line 207 "src/lexer/lexer.l"
+#line 206 "src/lexer/lexer.l"
 case 65:
-#line 208 "src/lexer/lexer.l"
+#line 207 "src/lexer/lexer.l"
 case 66:
 YY_RULE_SETUP
-#line 208 "src/lexer/lexer.l"
+#line 207 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      const std::string message = "invalid numeric literal: " + std::string(yytext, yyleng);
@@ -1547,7 +1546,7 @@ case 67:
 (yy_c_buf_p) = yy_cp -= 3;
 YY_DO_BEFORE_ACTION; /* set up yytext again */
 YY_RULE_SETUP
-#line 216 "src/lexer/lexer.l"
+#line 215 "src/lexer/lexer.l"
 { return convertInteger(yytext, 10); }
 	YY_BREAK
 case 68:
@@ -1555,13 +1554,13 @@ case 68:
 (yy_c_buf_p) = yy_cp -= 2;
 YY_DO_BEFORE_ACTION; /* set up yytext again */
 YY_RULE_SETUP
-#line 217 "src/lexer/lexer.l"
+#line 216 "src/lexer/lexer.l"
 { return convertInteger(yytext, 10); }
 	YY_BREAK
 /* ----- символьные литералы ----- */
 case 69:
 YY_RULE_SETUP
-#line 221 "src/lexer/lexer.l"
+#line 220 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      stringStart = yylloc;
@@ -1571,18 +1570,18 @@ YY_RULE_SETUP
 	YY_BREAK
 case 70:
 YY_RULE_SETUP
-#line 227 "src/lexer/lexer.l"
+#line 226 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      stringBuffer += decodeTextEscape(yytext[1]);
                                                                  }
 	YY_BREAK
 case 71:
-#line 232 "src/lexer/lexer.l"
+#line 231 "src/lexer/lexer.l"
 case 72:
 /* rule 72 can match eol */
 YY_RULE_SETUP
-#line 232 "src/lexer/lexer.l"
+#line 231 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      stringBuffer.append(yytext, yyleng);
@@ -1590,7 +1589,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 73:
 YY_RULE_SETUP
-#line 236 "src/lexer/lexer.l"
+#line 235 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yylloc.first_line = stringStart.first_line;
@@ -1600,7 +1599,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 74:
 YY_RULE_SETUP
-#line 242 "src/lexer/lexer.l"
+#line 241 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yy_pop_state();
@@ -1615,7 +1614,7 @@ YY_RULE_SETUP
 case 75:
 /* rule 75 can match eol */
 YY_RULE_SETUP
-#line 252 "src/lexer/lexer.l"
+#line 251 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yylloc.first_line = stringStart.first_line;
@@ -1624,7 +1623,7 @@ YY_RULE_SETUP
                                                                 }
 	YY_BREAK
 case YY_STATE_EOF(CHARACTER):
-#line 258 "src/lexer/lexer.l"
+#line 257 "src/lexer/lexer.l"
 {
                                                                      yylloc = {stringStart.first_line, stringStart.first_column, inputLine, inputColumn};
                                                                      return lexerError("unterminated character literal", yylloc);
@@ -1633,28 +1632,28 @@ case YY_STATE_EOF(CHARACTER):
 /* ----- комментарии ----- */
 /* Символьные литералы в комментарии могут содержать двойную кавычку. */
 case 76:
-#line 267 "src/lexer/lexer.l"
+#line 266 "src/lexer/lexer.l"
 case 77:
-#line 268 "src/lexer/lexer.l"
+#line 267 "src/lexer/lexer.l"
 case 78:
-#line 269 "src/lexer/lexer.l"
+#line 268 "src/lexer/lexer.l"
 case 79:
-#line 270 "src/lexer/lexer.l"
+#line 269 "src/lexer/lexer.l"
 case 80:
-#line 271 "src/lexer/lexer.l"
+#line 270 "src/lexer/lexer.l"
 case 81:
 /* rule 81 can match eol */
 YY_RULE_SETUP
-#line 271 "src/lexer/lexer.l"
+#line 270 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                  }
 	YY_BREAK
 case 82:
-#line 275 "src/lexer/lexer.l"
+#line 274 "src/lexer/lexer.l"
 case 83:
 YY_RULE_SETUP
-#line 275 "src/lexer/lexer.l"
+#line 274 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yy_push_state(MULTILINE_COMMENT);
@@ -1662,7 +1661,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 84:
 YY_RULE_SETUP
-#line 279 "src/lexer/lexer.l"
+#line 278 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yy_pop_state();
@@ -1671,7 +1670,7 @@ YY_RULE_SETUP
 /* ----- обычные строки ----- */
 case 85:
 YY_RULE_SETUP
-#line 286 "src/lexer/lexer.l"
+#line 285 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      return lexerError("string form is not allowed in the F# subset", yylloc);
@@ -1679,7 +1678,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 86:
 YY_RULE_SETUP
-#line 290 "src/lexer/lexer.l"
+#line 289 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yylloc.first_line = stringStart.first_line;
@@ -1690,7 +1689,7 @@ YY_RULE_SETUP
 /* Разделители комментариев внутри строк не меняют глубину вложенности */
 case 87:
 YY_RULE_SETUP
-#line 298 "src/lexer/lexer.l"
+#line 297 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      stringStart = yylloc;
@@ -1699,28 +1698,28 @@ YY_RULE_SETUP
 	YY_BREAK
 case 88:
 YY_RULE_SETUP
-#line 303 "src/lexer/lexer.l"
+#line 302 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      yy_pop_state();
                                                                  }
 	YY_BREAK
 case 89:
-#line 308 "src/lexer/lexer.l"
+#line 307 "src/lexer/lexer.l"
 case 90:
 /* rule 90 can match eol */
-#line 309 "src/lexer/lexer.l"
+#line 308 "src/lexer/lexer.l"
 case 91:
 /* rule 91 can match eol */
 YY_RULE_SETUP
-#line 309 "src/lexer/lexer.l"
+#line 308 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                  }
 	YY_BREAK
 case 92:
 YY_RULE_SETUP
-#line 313 "src/lexer/lexer.l"
+#line 312 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     stringStart = yylloc;
@@ -1730,7 +1729,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 93:
 YY_RULE_SETUP
-#line 319 "src/lexer/lexer.l"
+#line 318 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     yy_pop_state();
@@ -1743,7 +1742,7 @@ YY_RULE_SETUP
 /* ----- интерполированные строки ----- */
 case 94:
 YY_RULE_SETUP
-#line 329 "src/lexer/lexer.l"
+#line 328 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     if (!interpolations.back().hasHoleToken) {
@@ -1764,7 +1763,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 95:
 YY_RULE_SETUP
-#line 347 "src/lexer/lexer.l"
+#line 346 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     if (YY_START == INTERPOLATION_EXPR)
@@ -1777,7 +1776,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 96:
 YY_RULE_SETUP
-#line 356 "src/lexer/lexer.l"
+#line 355 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     interpolations.back().text += yytext[0];
@@ -1785,7 +1784,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 97:
 YY_RULE_SETUP
-#line 360 "src/lexer/lexer.l"
+#line 359 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     queueInterpolationText(yylloc);
@@ -1798,7 +1797,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 98:
 YY_RULE_SETUP
-#line 369 "src/lexer/lexer.l"
+#line 368 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     return lexerError("unmatched closing brace in interpolated string", yylloc);
@@ -1806,7 +1805,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 99:
 YY_RULE_SETUP
-#line 373 "src/lexer/lexer.l"
+#line 372 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     queueInterpolationText(yylloc);
@@ -1817,11 +1816,11 @@ YY_RULE_SETUP
                                                                 }
 	YY_BREAK
 case 100:
-#line 382 "src/lexer/lexer.l"
+#line 381 "src/lexer/lexer.l"
 case 101:
 /* rule 101 can match eol */
 YY_RULE_SETUP
-#line 382 "src/lexer/lexer.l"
+#line 381 "src/lexer/lexer.l"
 {
                                                                     if (!consumeLexeme()) return YYerror;
                                                                     interpolations.back().text.append(yytext, yyleng);
@@ -1830,17 +1829,17 @@ YY_RULE_SETUP
 /* ----- управляющие последовательности ----- */
 case 102:
 YY_RULE_SETUP
-#line 389 "src/lexer/lexer.l"
+#line 388 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      interpolations.back().text += decodeTextEscape(yytext[1]);
                                                                  }
 	YY_BREAK
 case 103:
-#line 394 "src/lexer/lexer.l"
+#line 393 "src/lexer/lexer.l"
 case 104:
 YY_RULE_SETUP
-#line 394 "src/lexer/lexer.l"
+#line 393 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      const std::string message = "invalid escape sequence: " + std::string(yytext, yyleng);
@@ -1851,14 +1850,14 @@ YY_RULE_SETUP
 case 105:
 /* rule 105 can match eol */
 YY_RULE_SETUP
-#line 402 "src/lexer/lexer.l"
+#line 401 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                  }
 	YY_BREAK
 case 106:
 YY_RULE_SETUP
-#line 405 "src/lexer/lexer.l"
+#line 404 "src/lexer/lexer.l"
 {
                                                                      if (!consumeLexeme()) return YYerror;
                                                                      const std::string message = "Unexpected character '" + std::string(yytext, yyleng) + "'";
@@ -1866,11 +1865,11 @@ YY_RULE_SETUP
                                                                 }
 	YY_BREAK
 case YY_STATE_EOF(INITIAL):
-#line 410 "src/lexer/lexer.l"
+#line 409 "src/lexer/lexer.l"
 { return finishScanner(); }
 	YY_BREAK
 case YY_STATE_EOF(MULTILINE_COMMENT):
-#line 411 "src/lexer/lexer.l"
+#line 410 "src/lexer/lexer.l"
 {
                                                                      yylloc = {inputLine, inputColumn, inputLine, inputColumn};
                                                                      return lexerError("'*)' expected", yylloc);
@@ -1878,14 +1877,14 @@ case YY_STATE_EOF(MULTILINE_COMMENT):
 	YY_BREAK
 case YY_STATE_EOF(STRING):
 case YY_STATE_EOF(COMMENT_STRING):
-#line 415 "src/lexer/lexer.l"
+#line 414 "src/lexer/lexer.l"
 {
                                                                      yylloc = {stringStart.first_line, stringStart.first_column, inputLine, inputColumn};
                                                                      return lexerError("unterminated string literal", yylloc);
                                                                 }
 	YY_BREAK
 case YY_STATE_EOF(INTERPOLATED_STRING):
-#line 419 "src/lexer/lexer.l"
+#line 418 "src/lexer/lexer.l"
 {
                                                                      const YYLTYPE& opening = interpolations.back().opening;
                                                                      yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
@@ -1893,7 +1892,7 @@ case YY_STATE_EOF(INTERPOLATED_STRING):
                                                                 }
 	YY_BREAK
 case YY_STATE_EOF(INTERPOLATION_EXPR):
-#line 424 "src/lexer/lexer.l"
+#line 423 "src/lexer/lexer.l"
 {
                                                                      const YYLTYPE& opening = interpolations.back().opening;
                                                                      yylloc = {opening.first_line, opening.first_column, inputLine, inputColumn};
@@ -1902,10 +1901,10 @@ case YY_STATE_EOF(INTERPOLATION_EXPR):
 	YY_BREAK
 case 107:
 YY_RULE_SETUP
-#line 430 "src/lexer/lexer.l"
+#line 429 "src/lexer/lexer.l"
 ECHO;
 	YY_BREAK
-#line 1908 "src/lexer/lex.yy.cpp"
+#line 1907 "src/lexer/lex.yy.cpp"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -2955,12 +2954,12 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 430 "src/lexer/lexer.l"
+#line 429 "src/lexer/lexer.l"
 
 
 int lexerError(const char* message, YYLTYPE location) {
     std::fprintf(stderr, "LexicalError: %s at line %d, column %d\n", message, location.first_line, location.first_column);
-    scannerState = ScannerState::Failed;
+    scannerFailed = true;
 
     clearPendingTokens();
     interpolations.clear();
@@ -3013,8 +3012,6 @@ int popToken() {
 }
 
 int finishScanner() {
-    scannerState = ScannerState::Exhausted;
-
     yylval = {};
     yylloc = {inputLine, inputColumn, inputLine, inputColumn};
     lastWasVirtual = false;
@@ -3103,7 +3100,7 @@ void resetLexer() {
     inputLine = inputColumn = 1;
     stringStart = yylloc = YYLTYPE{1, 1, 1, 1};
 
-    scannerState = ScannerState::Reading;
+    scannerFailed = false;
     lastWasVirtual = false;
     previousKind = 0;
     previousLocation = yylloc;
@@ -3111,8 +3108,7 @@ void resetLexer() {
     yylval = YYSTYPE{};
 }
 
-bool lexerIsExhausted() { return scannerState == ScannerState::Exhausted; }
-bool lexerIsFailed() { return scannerState == ScannerState::Failed; }
+bool lexerIsFailed() { return scannerFailed; }
 
 Token takeLexerToken(int kind) {
     return adoptToken(kind, yylval, yylloc, lastWasVirtual);
