@@ -24,6 +24,7 @@
     IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location);
 
     BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type, Expression* body, unsigned modifiers, unsigned groupFlags);
+    ParameterList* appendParameter(ParameterList* list, Parameter* parameter, bool parenthesized = false);
     void deleteSequence(SequenceList* sequence);
 %}
 
@@ -113,8 +114,8 @@
 %type <declarationsValue> decl_list
 %type <declarationValue> decl
 %type <bindingGroupValue> let_decl
-%type <parametersValue> param_list constructor_parameters constructor_fields_opt constructor_fields
-%type <parameterValue> parameter parameter_group parameter_fields parameter_field
+%type <parametersValue> param_list constructor_parameters constructor_fields
+%type <parameterValue> parameter_fields
 %type <typeValue> type_annot_opt type_expr tuple_type postfix_type
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
@@ -218,48 +219,38 @@ param_list:
     %empty {
         $$ = new ParameterList();
     }
-    | param_list parameter {
-        $1->push_back($2);
-        $$ = $1;
+    | param_list IDENTIFIER {
+        $$ = appendParameter($1, Parameter::name(takeText($2)));
     }
-    ;
-
-parameter:
-    IDENTIFIER {
-        $$ = Parameter::name(takeText($1));
+    | param_list "_" {
+        $$ = appendParameter($1, Parameter::wildcard());
     }
-    | "_" {
-        $$ = Parameter::wildcard();
+    | param_list "(" ")" {
+        $$ = appendParameter($1, Parameter::unit());
     }
-    | "(" parameter_group ")" { $$ = $2; }
-    | "adjacent (" parameter_group ")" { $$ = $2; }
-    ;
-
-parameter_group:
-    %empty {
-        $$ = Parameter::unit();
+    | param_list "adjacent (" ")" {
+        $$ = appendParameter($1, Parameter::unit());
     }
-    | parameter_fields {
-        $$ = $1;
-        $$->flags |= Parenthesized;
+    | param_list "(" parameter_fields ")" {
+        $$ = appendParameter($1, $3, true);
+    }
+    | param_list "adjacent (" parameter_fields ")" {
+        $$ = appendParameter($1, $3, true);
     }
     ;
 
 parameter_fields:
-    parameter_field {
-        $$ = $1;
-    }
-    | parameter_fields "," parameter_field {
-        $$ = Parameter::tuple($1, $3);
-    }
-    ;
-
-parameter_field:
     IDENTIFIER type_annot_opt {
         $$ = Parameter::name(takeText($1), $2);
     }
     | "_" {
         $$ = Parameter::wildcard();
+    }
+    | parameter_fields "," IDENTIFIER type_annot_opt {
+        $$ = Parameter::tuple($1, Parameter::name(takeText($3), $4));
+    }
+    | parameter_fields "," "_" {
+        $$ = Parameter::tuple($1, Parameter::wildcard());
     }
     ;
 
@@ -581,15 +572,14 @@ enum_case:
     ;
 
 constructor_parameters:
-    "(" constructor_fields_opt ")" { $$ = $2; }
-    | "adjacent (" constructor_fields_opt ")" { $$ = $2; }
-    ;
-
-constructor_fields_opt:
-    %empty {
+    "(" ")" {
         $$ = new ParameterList();
     }
-    | constructor_fields
+    | "adjacent (" ")" {
+        $$ = new ParameterList();
+    }
+    | "(" constructor_fields ")" { $$ = $2; }
+    | "adjacent (" constructor_fields ")" { $$ = $2; }
     ;
 
 constructor_fields:

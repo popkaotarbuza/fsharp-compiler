@@ -138,6 +138,15 @@ BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type,
     return BindingGroup::create(binding, groupFlags);
 }
 
+ParameterList* appendParameter(ParameterList* list, Parameter* parameter, bool parenthesized)
+{
+    if (parenthesized)
+        parameter->flags |= Parenthesized;
+
+    list->push_back(parameter);
+    return list;
+}
+
 // Забирает целое значение и запоминает координаты величины, требующей проверки знака
 IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location)
 {
