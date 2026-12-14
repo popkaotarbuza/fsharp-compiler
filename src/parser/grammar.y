@@ -151,7 +151,7 @@
 %type <sequenceValue> sequence_prefix
 %type <expressionsValue> array_items
 %type <text> qualified_name member_name
-%type <flags> binding_modifiers access_opt member_modifier
+%type <flags> rec_opt binding_modifiers access_opt member_modifier
 
 %destructor { delete $$; } <text>
 %destructor { delete $$; } <id>
@@ -191,7 +191,7 @@ decl:
     | type_decl {
         $$ = $1;
     }
-    | KW_DO body {
+    | KW_DO expr {
         $$ = Declaration::expressionDecl(Expression::makeDo($2));
     }
     ;
@@ -218,11 +218,17 @@ access_opt:
     ;
 
 let_decl:
-    KW_LET binding_modifiers IDENTIFIER param_list type_annot_opt "=" body {
-        $$ = makeLet($3, $4, $5, $7, $2);
+    KW_LET rec_opt binding_modifiers IDENTIFIER param_list type_annot_opt "=" expr {
+        $$ = makeLet($4, $5, $6, $8, $3, $2);
     }
-    | KW_LET KW_REC binding_modifiers IDENTIFIER param_list type_annot_opt "=" body {
-        $$ = makeLet($4, $5, $6, $8, $3, Recursive);
+    ;
+
+rec_opt:
+    %empty {
+        $$ = 0;
+    }
+    | KW_REC {
+        $$ = Recursive;
     }
     ;
 
@@ -297,7 +303,7 @@ type_annot_opt:
 
 expr:
     application_expr
-    | expr "<-" body {
+    | expr "<-" expr {
         if (!validateAssignmentTarget($1, @1)) {
             delete $1;
             delete $3;
@@ -349,6 +355,15 @@ expr:
     }
     | "+" expr %prec UNARY {
         $$ = Expression::unOp(UnaryOperation::Positive, $2);
+    }
+    | KW_IF expr KW_THEN expr if_tail %prec OPEN_BRANCHES {
+        $$ = Expression::makeIf($2, $4, $5);
+    }
+    | KW_WHILE expr KW_DO expr "done" {
+        $$ = Expression::makeWhile($2, $4);
+    }
+    | KW_FOR IDENTIFIER KW_IN for_input KW_DO expr "done" {
+        $$ = Expression::forEach(Pattern::id(takeText($2)), $4, $6);
     }
     ;
 
@@ -450,10 +465,10 @@ if_tail:
     %empty %prec OPEN_BRANCHES {
         $$ = nullptr;
     }
-    | KW_ELSE body {
+    | KW_ELSE expr %prec OPEN_BRANCHES {
         $$ = $2;
     }
-    | KW_ELIF expr KW_THEN body if_tail {
+    | KW_ELIF expr KW_THEN expr if_tail {
         $$ = Expression::makeIf($2, $4, $5);
     }
     ;
@@ -467,7 +482,6 @@ for_input:
 
 /* ----- последовательности ----- */
 
-/* В одиночном теле in открывает область одного выражения, в блоке — остатка списка. */
 body:
     body_item
     | let_decl KW_IN body {
@@ -476,18 +490,9 @@ body:
     ;
 
 body_item:
-    expr %prec "<-"
-    | KW_DO body {
+    expr
+    | KW_DO expr {
         $$ = Expression::makeDo($2);
-    }
-    | KW_IF expr KW_THEN body if_tail {
-        $$ = Expression::makeIf($2, $4, $5);
-    }
-    | KW_WHILE expr KW_DO body "done" {
-        $$ = Expression::makeWhile($2, $4);
-    }
-    | KW_FOR IDENTIFIER KW_IN for_input KW_DO body "done" {
-        $$ = Expression::forEach(Pattern::id(takeText($2)), $4, $6);
     }
     ;
 
@@ -660,16 +665,16 @@ class_member:
     let_decl {
         $$ = Member::bindings($1);
     }
-    | member_modifier member_name param_list type_annot_opt "=" body {
+    | member_modifier member_name param_list type_annot_opt "=" expr {
         $$ = Member::method(takeText($2), $3, $4, $6, $1);
     }
-    | KW_DO body {
+    | KW_DO expr {
         $$ = Member::makeDo($2);
     }
-    | KW_NEW access_opt constructor_parameters "=" body {
+    | KW_NEW access_opt constructor_parameters "=" expr {
         $$ = Member::constructor($3, $5, $2);
     }
-    | KW_NEW access_opt constructor_parameters "=" body KW_THEN body {
+    | KW_NEW access_opt constructor_parameters "=" expr KW_THEN expr {
         $$ = Member::constructor($3, Expression::sequencePair($5, $7), $2);
     }
     | KW_ABSTRACT access_opt IDENTIFIER ":" type_expr {
