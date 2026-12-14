@@ -136,7 +136,6 @@ union YYSTYPE
 
     Expression* exprValue;
     TypeNode* typeValue;
-    Declaration* declarationValue;
     Parameter* parameterValue;
     BindingGroup* bindingGroupValue;
     Member* memberValue;
@@ -150,7 +149,7 @@ union YYSTYPE
 
     unsigned flags;
 
-#line 154 "src/parser/grammar.tab.h"
+#line 153 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

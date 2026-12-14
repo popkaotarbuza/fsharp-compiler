@@ -38,7 +38,6 @@
 
     Expression* exprValue;
     TypeNode* typeValue;
-    Declaration* declarationValue;
     Parameter* parameterValue;
     BindingGroup* bindingGroupValue;
     Member* memberValue;
@@ -68,7 +67,6 @@
 %token <id> IDENTIFIER
 %token <text> STRING_LITERAL
 %token <character> CHAR_LITERAL
-/* Токен отклоняется парсером; текст нужен для диагностики. */
 %token <text> RESERVED_WORD
 
 %token OP_PLUS "+" 
@@ -99,7 +97,7 @@
 %token SEMICOLON ";" 
 %token BAR "|" 
 
-/* Без явной группировки else и elif относятся к ближайшему if. */
+/* Без явной группировки else и elif относятся к ближайшему if */
 %precedence OPEN_BRANCHES
 %precedence KW_ELSE KW_ELIF
 %right "<-"
@@ -108,19 +106,21 @@
 %left "&&"
 %left "=" "<>" "<" "<=" ">" ">="
 %left "+" "-"
+/* В типах массив связывается раньше кортежа, а кортеж — раньше стрелки. */
+%right "->"
 %left "*" "/"
 %precedence UNARY
+%precedence "["
 
 %type <declarationsValue> decl_list
-%type <declarationValue> decl
 %type <bindingGroupValue> let_decl
 %type <parametersValue> param_list constructor_parameters constructor_fields
 %type <parameterValue> parameter_fields
-%type <typeValue> type_annot_opt type_expr tuple_type postfix_type
+%type <typeValue> type_annot_opt type_expr
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member
-%type <exprValue> sequence_expr block_item if_tail
+%type <exprValue> block_item if_tail
 %type <exprValue> expr application_expr postfix_expr call_argument for_input
 %type <exprValue> literal
 %type <exprValue> new_expr constructor_args
@@ -131,7 +131,7 @@
 
 %destructor { delete $$; } <text>
 %destructor { delete $$; } <id>
-%destructor { delete $$; } <exprValue> <typeValue> <declarationValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue>
+%destructor { delete $$; } <exprValue> <typeValue> <parameterValue> <bindingGroupValue> <memberValue> <typeDeclarationValue>
 %destructor { deleteNodeList($$); } <declarationsValue> <parametersValue> <expressionsValue> <membersValue>
 %destructor { deleteSequence($$); } <sequenceValue>
 
@@ -154,21 +154,17 @@ decl_list:
     %empty {
         $$ = new DeclarationList();
     }
-    | decl_list decl {
+    | decl_list let_decl {
         $1->push_back($2);
         $$ = $1;
     }
-    ;
-
-decl:
-    let_decl {
+    | decl_list type_decl {
+        $1->push_back($2);
         $$ = $1;
     }
-    | type_decl {
+    | decl_list KW_DO expr {
+        $1->push_back(Declaration::expressionDecl(Expression::makeDo($3)));
         $$ = $1;
-    }
-    | KW_DO expr {
-        $$ = Declaration::expressionDecl(Expression::makeDo($2));
     }
     ;
 
@@ -265,8 +261,6 @@ type_annot_opt:
 
 /* ----- выражения ----- */
 
-/* Приоритеты операторов объявлены выше, а применение и постфиксные операции заданы отдельными правилами */
-
 expr:
     application_expr
     | expr "<-" expr {
@@ -346,21 +340,14 @@ postfix_expr:
         $$ = Expression::id(takeText($1));
     }
     | literal
-    | "(" ")" {
-        $$ = Expression::unit();
-    }
-    | "(" sequence_expr ")" {
+    | "(" call_argument ")" {
         $$ = $2;
-        $$->flags |= Parenthesized;
-    }
-    | "(" expr ":" type_expr ")" {
-        $$ = Expression::annotation($2, $4);
     }
     | "[|" array_items "|]" {
         $$ = makeArrayFromReversedItems($2);
     }
-    | "begin" sequence_expr "end" {
-        $$ = $2;
+    | "begin" sequence_items "end" {
+        $$ = Expression::sequence($2);
         $$->flags |= Parenthesized;
     }
     | KW_BASE "." IDENTIFIER {
@@ -377,7 +364,6 @@ postfix_expr:
     }
     ;
 
-/* Не начинаем аргумент без скобок с new: в классе это также начало члена. */
 new_expr:
     KW_NEW qualified_name constructor_args {
         $$ = Expression::makeNew(takeText($2), $3);
@@ -444,12 +430,6 @@ block_item:
     }
     ;
 
-sequence_expr:
-    sequence_items {
-        $$ = Expression::sequence($1);
-    }
-    ;
-
 sequence_items:
     block_item {
         $$ = new SequenceList({SequenceItem{$1, nullptr}});
@@ -489,8 +469,8 @@ call_argument:
     %empty {
         $$ = Expression::unit();
     }
-    | sequence_expr {
-        $$ = $1;
+    | sequence_items {
+        $$ = Expression::sequence($1);
         $$->flags |= Parenthesized;
     }
     | expr ":" type_expr {
@@ -501,20 +481,6 @@ call_argument:
 /* ----- типы ----- */
 
 type_expr:
-    tuple_type
-    | tuple_type "->" type_expr {
-        $$ = TypeNode::function($1, $3);
-    }
-    ;
-
-tuple_type:
-    postfix_type
-    | tuple_type "*" postfix_type {
-        $$ = TypeNode::tuple($1, $3);
-    }
-    ;
-
-postfix_type:
     qualified_name {
         $$ = TypeNode::name(takeText($1));
     }
@@ -525,8 +491,14 @@ postfix_type:
         $$ = $2;
         $$->flags |= Parenthesized;
     }
-    | postfix_type "[" "]" {
+    | type_expr "[" "]" {
         $$ = TypeNode::array($1);
+    }
+    | type_expr "*" type_expr {
+        $$ = TypeNode::tuple($1, $3);
+    }
+    | type_expr "->" type_expr {
+        $$ = TypeNode::function($1, $3);
     }
     ;
 
