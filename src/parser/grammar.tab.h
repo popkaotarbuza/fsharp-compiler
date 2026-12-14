@@ -122,10 +122,9 @@ extern int yydebug;
     ARRAY_END = 315,               /* "|]"  */
     COMMA = 316,                   /* ","  */
     SEMICOLON = 317,               /* ";"  */
-    DOUBLE_SEMICOLON = 318,        /* ";;"  */
-    BAR = 319,                     /* "|"  */
-    OPEN_BRANCHES = 320,           /* OPEN_BRANCHES  */
-    UNARY = 321                    /* UNARY  */
+    BAR = 318,                     /* "|"  */
+    OPEN_BRANCHES = 319,           /* OPEN_BRANCHES  */
+    UNARY = 320                    /* UNARY  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -159,7 +158,7 @@ union YYSTYPE
 
     unsigned flags;
 
-#line 163 "src/parser/grammar.tab.h"
+#line 162 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -196,6 +195,6 @@ int yyparse (void);
     void resetParser();
     Program* takeProgram();
 
-#line 200 "src/parser/grammar.tab.h"
+#line 199 "src/parser/grammar.tab.h"
 
 #endif /* !YY_YY_SRC_PARSER_GRAMMAR_TAB_H_INCLUDED  */

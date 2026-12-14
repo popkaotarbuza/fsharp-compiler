@@ -176,7 +176,6 @@ false                                                           { return emitSim
 "[|"                                                            { return emitSimpleToken(ARRAY_START); }
 "|]"                                                            { return emitSimpleToken(ARRAY_END); }
 ","                                                             { return emitSimpleToken(COMMA); }
-";;"                                                            { return emitSimpleToken(DOUBLE_SEMICOLON); }
 ";"                                                             { return emitSimpleToken(SEMICOLON); }
 "|"                                                             { return emitSimpleToken(BAR); }
 

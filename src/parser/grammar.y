@@ -121,7 +121,6 @@
 %token ARRAY_END "|]"
 %token COMMA "," 
 %token SEMICOLON ";" 
-%token DOUBLE_SEMICOLON ";;"
 %token BAR "|" 
 
 /* Без явной группировки else и elif относятся к ближайшему if. */
@@ -168,13 +167,7 @@
 /* ----- программа ----- */
 
 program:
-    %empty {
-        if (!finishProgram(new DeclarationList())) YYABORT;
-    }
-    | decl_list {
-        if (!finishProgram($1)) YYABORT;
-    }
-    | decl_list ";;" {
+    decl_list {
         if (!finishProgram($1)) YYABORT;
     }
     ;
@@ -182,22 +175,11 @@ program:
 /* ----- объявления ----- */
 
 decl_list:
-    decl {
-        $$ = new DeclarationList({$1});
-    }
-    | body {
-        $$ = new DeclarationList({Declaration::expressionDecl($1)});
+    %empty {
+        $$ = new DeclarationList();
     }
     | decl_list decl {
         $1->push_back($2);
-        $$ = $1;
-    }
-    | decl_list ";;" decl {
-        $1->push_back($3);
-        $$ = $1;
-    }
-    | decl_list ";;" body {
-        $1->push_back(Declaration::expressionDecl($3));
         $$ = $1;
     }
     ;
@@ -208,6 +190,9 @@ decl:
     }
     | type_decl {
         $$ = $1;
+    }
+    | KW_DO body {
+        $$ = Declaration::expressionDecl(Expression::makeDo($2));
     }
     ;
 

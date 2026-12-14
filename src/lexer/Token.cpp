@@ -96,7 +96,6 @@ const char* tokenName(int kind)
         case ARRAY_END: return "ARRAY_END";
         case COMMA: return "COMMA";
         case SEMICOLON: return "SEMICOLON";
-        case DOUBLE_SEMICOLON: return "DOUBLE_SEMICOLON";
         case BAR: return "BAR";
         case INT_LITERAL: return "INT_LITERAL";
         case FLOAT64_LITERAL: return "FLOAT64_LITERAL";
