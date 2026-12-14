@@ -1,4 +1,5 @@
 #include "grammar.tab.h"
+#include <algorithm>
 #include <cstdio>
 #include <limits>
 #include <utility>
@@ -391,6 +392,12 @@ Expression* Expression::array(ExpressionList* elements) {
     adoptList(result->elements, elements);
 
     return result;
+}
+
+Expression* makeArrayFromReversedItems(ExpressionList* items)
+{
+    std::reverse(items->begin(), items->end());
+    return Expression::array(items);
 }
 
 // Последовательности и локальные области

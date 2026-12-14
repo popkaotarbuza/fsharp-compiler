@@ -23,6 +23,7 @@
     void yyerror(const char* message);
     void reportSyntaxError(const char* message, const YYLTYPE& location);
     bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
+    Expression* makeArrayFromReversedItems(ExpressionList* items);
     bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
     bool validateIntegerLiterals();
@@ -144,7 +145,7 @@
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member
-%type <exprValue> body sequence_expr block_item if_tail
+%type <exprValue> sequence_expr block_item if_tail
 %type <exprValue> expr application_expr postfix_expr call_argument for_input
 %type <exprValue> literal
 %type <exprValue> new_expr postfix_suffix constructor_args
@@ -390,14 +391,8 @@ postfix_expr:
     | "(" expr ":" type_expr ")" {
         $$ = Expression::annotation($2, $4);
     }
-    | "[|" "|]" {
-        $$ = Expression::array(new ExpressionList());
-    }
     | "[|" array_items "|]" {
-        $$ = Expression::array($2);
-    }
-    | "[|" array_items ";" "|]" {
-        $$ = Expression::array($2);
+        $$ = makeArrayFromReversedItems($2);
     }
     | "begin" sequence_expr "end" {
         $$ = $2;
@@ -482,13 +477,6 @@ for_input:
 
 /* ----- последовательности ----- */
 
-body:
-    block_item
-    | let_decl KW_IN body {
-        $$ = Expression::localBinding($1, $3);
-    }
-    ;
-
 block_item:
     expr
     | KW_DO expr {
@@ -520,12 +508,15 @@ sequence_items:
     ;
 
 array_items:
-    body {
+    %empty {
+        $$ = new ExpressionList();
+    }
+    | expr {
         $$ = new ExpressionList({$1});
     }
-    | array_items ";" body {
-        $1->push_back($3);
-        $$ = $1;
+    | expr ";" array_items {
+        $3->push_back($1);
+        $$ = $3;
     }
     ;
 
