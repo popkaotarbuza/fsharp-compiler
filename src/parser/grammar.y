@@ -23,6 +23,7 @@
     void yyerror(const char* message);
     void reportSyntaxError(const char* message, const YYLTYPE& location);
     bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
+    Expression* makeArrayIndex(Expression* receiver, Expression* index, const YYLTYPE& location);
     Expression* makeArrayFromReversedItems(ExpressionList* items);
     bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
@@ -44,12 +45,6 @@
                                  Expression* body, unsigned modifiers, unsigned groupFlags = 0) {
         auto* binding = Binding::create(takeText(name), params, type, body, modifiers);
         return BindingGroup::create(binding, groupFlags);
-    }
-
-    Expression* attachPostfix(Expression* base, Expression* postfix) {
-        if (postfix->type == ExpressionType::Application) postfix->callee = base;
-        else postfix->receiver = base;
-        return postfix;
     }
 }
 
@@ -148,7 +143,7 @@
 %type <exprValue> sequence_expr block_item if_tail
 %type <exprValue> expr application_expr postfix_expr call_argument for_input
 %type <exprValue> literal
-%type <exprValue> new_expr postfix_suffix constructor_args
+%type <exprValue> new_expr constructor_args
 %type <sequenceValue> sequence_items
 %type <expressionsValue> array_items
 %type <text> qualified_name member_name
@@ -401,8 +396,14 @@ postfix_expr:
     | KW_BASE "." IDENTIFIER {
         $$ = Expression::memberAccess(Expression::id("base"), takeText($3));
     }
-    | postfix_expr postfix_suffix {
-        $$ = attachPostfix($1, $2);
+    | postfix_expr "." IDENTIFIER {
+        $$ = Expression::memberAccess($1, takeText($3));
+    }
+    | postfix_expr "adjacent (" call_argument ")" {
+        $$ = Expression::call($1, $3);
+    }
+    | postfix_expr "." "[" expr "]" {
+        if (!($$ = makeArrayIndex($1, $4, @4))) YYERROR;
     }
     ;
 
@@ -411,25 +412,14 @@ new_expr:
     KW_NEW qualified_name constructor_args {
         $$ = Expression::makeNew(takeText($2), $3);
     }
-    | new_expr postfix_suffix {
-        $$ = attachPostfix($1, $2);
+    | new_expr "." IDENTIFIER {
+        $$ = Expression::memberAccess($1, takeText($3));
     }
-    ;
-
-postfix_suffix:
-    "adjacent (" call_argument ")" {
-        $$ = Expression::call(nullptr, $2);
+    | new_expr "adjacent (" call_argument ")" {
+        $$ = Expression::call($1, $3);
     }
-    | "." IDENTIFIER {
-        $$ = Expression::memberAccess(nullptr, takeText($2));
-    }
-    | "." "[" expr "]" {
-        if ($3->type == ExpressionType::Tuple && !($3->flags & Parenthesized)) {
-            delete $3;
-            reportSyntaxError("An array index must have one component", @3);
-            YYERROR;
-        }
-        $$ = Expression::index(nullptr, $3);
+    | new_expr "." "[" expr "]" {
+        if (!($$ = makeArrayIndex($1, $4, @4))) YYERROR;
     }
     ;
 

@@ -52,6 +52,19 @@ bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location)
     return false;
 }
 
+// Забирает оба узла, в том числе при ошибке: YYERROR за них не вызовет %destructor.
+Expression* makeArrayIndex(Expression* receiver, Expression* index, const YYLTYPE& location)
+{
+    if (index->type == ExpressionType::Tuple && !(index->flags & Parenthesized)) {
+        delete receiver;
+        delete index;
+        reportSyntaxError("An array index must have one component", location);
+        return nullptr;
+    }
+
+    return Expression::index(receiver, index);
+}
+
 // Разрешает пограничный литерал только после примыкающего унарного минуса
 bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits)
 {
