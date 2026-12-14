@@ -144,11 +144,11 @@
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member
-%type <exprValue> body sequence_expr body_item if_tail
+%type <exprValue> body sequence_expr block_item if_tail
 %type <exprValue> expr application_expr postfix_expr call_argument for_input
 %type <exprValue> literal
 %type <exprValue> new_expr postfix_suffix constructor_args
-%type <sequenceValue> sequence_prefix
+%type <sequenceValue> sequence_items
 %type <expressionsValue> array_items
 %type <text> qualified_name member_name
 %type <flags> rec_opt binding_modifiers access_opt member_modifier
@@ -483,13 +483,13 @@ for_input:
 /* ----- последовательности ----- */
 
 body:
-    body_item
+    block_item
     | let_decl KW_IN body {
         $$ = Expression::localBinding($1, $3);
     }
     ;
 
-body_item:
+block_item:
     expr
     | KW_DO expr {
         $$ = Expression::makeDo($2);
@@ -497,30 +497,25 @@ body_item:
     ;
 
 sequence_expr:
-    body_item
-    | body_item ";" { $$ = $1; }
-    | sequence_prefix body_item {
-        $$ = Expression::sequence($1, $2);
-    }
-    | sequence_prefix body_item ";" {
-        $$ = Expression::sequence($1, $2);
+    sequence_items {
+        $$ = Expression::sequence($1);
     }
     ;
 
-sequence_prefix:
-    body_item ";" {
+sequence_items:
+    block_item {
         $$ = new SequenceList({SequenceItem{$1, nullptr}});
     }
-    | let_decl KW_IN {
-        $$ = new SequenceList({SequenceItem{nullptr, $1}});
+    | block_item ";" {
+        $$ = new SequenceList({SequenceItem{$1, nullptr}});
     }
-    | sequence_prefix body_item ";" {
-        $1->push_back(SequenceItem{$2, nullptr});
-        $$ = $1;
+    | block_item ";" sequence_items {
+        $3->push_back(SequenceItem{$1, nullptr});
+        $$ = $3;
     }
-    | sequence_prefix let_decl KW_IN {
-        $1->push_back(SequenceItem{nullptr, $2});
-        $$ = $1;
+    | let_decl KW_IN sequence_items {
+        $3->push_back(SequenceItem{nullptr, $1});
+        $$ = $3;
     }
     ;
 

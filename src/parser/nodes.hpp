@@ -182,7 +182,7 @@ public:
     static Expression* array(ExpressionList* elements);
 
     // Собирает последовательность с областями локальных связываний
-    static Expression* sequence(SequenceList* prefix, Expression* last);
+    static Expression* sequence(SequenceList* reversedItems);
 
     // Соединяет два последовательных выражения
     static Expression* sequencePair(Expression* first, Expression* rest);
