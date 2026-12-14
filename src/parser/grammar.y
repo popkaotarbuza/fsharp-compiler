@@ -138,8 +138,8 @@
 %type <declarationsValue> decl_list
 %type <declarationValue> decl
 %type <bindingGroupValue> let_decl
-%type <parametersValue> param_list constructor_parameters constructor_fields
-%type <parameterValue> parameter parameter_fields parameter_field
+%type <parametersValue> param_list constructor_parameters constructor_fields_opt constructor_fields
+%type <parameterValue> parameter parameter_group parameter_fields parameter_field
 %type <typeValue> type_annot_opt type_expr tuple_type postfix_type
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
@@ -147,7 +147,7 @@
 %type <exprValue> body sequence_expr body_item if_tail
 %type <exprValue> expr application_expr postfix_expr call_argument for_input
 %type <exprValue> literal
-%type <exprValue> new_expr postfix_suffix
+%type <exprValue> new_expr postfix_suffix constructor_args
 %type <sequenceValue> sequence_prefix
 %type <expressionsValue> array_items
 %type <text> qualified_name member_name
@@ -250,11 +250,16 @@ parameter:
     | "_" {
         $$ = Parameter::wildcard();
     }
-    | open_paren ")" {
+    | "(" parameter_group ")" { $$ = $2; }
+    | "adjacent (" parameter_group ")" { $$ = $2; }
+    ;
+
+parameter_group:
+    %empty {
         $$ = Parameter::unit();
     }
-    | open_paren parameter_fields ")" {
-        $$ = $2;
+    | parameter_fields {
+        $$ = $1;
         $$->flags |= Parenthesized;
     }
     ;
@@ -393,8 +398,8 @@ postfix_expr:
 
 /* Не начинаем аргумент без скобок с new: в классе это также начало члена. */
 new_expr:
-    KW_NEW qualified_name open_paren call_argument ")" {
-        $$ = Expression::makeNew(takeText($2), $4);
+    KW_NEW qualified_name constructor_args {
+        $$ = Expression::makeNew(takeText($2), $3);
     }
     | new_expr postfix_suffix {
         $$ = attachPostfix($1, $2);
@@ -524,9 +529,9 @@ array_items:
     }
     ;
 
-open_paren:
-    "("
-    | "adjacent ("
+constructor_args:
+    "(" call_argument ")" { $$ = $2; }
+    | "adjacent (" call_argument ")" { $$ = $2; }
     ;
 
 call_argument:
@@ -616,12 +621,15 @@ enum_case:
     ;
 
 constructor_parameters:
-    open_paren ")" {
+    "(" constructor_fields_opt ")" { $$ = $2; }
+    | "adjacent (" constructor_fields_opt ")" { $$ = $2; }
+    ;
+
+constructor_fields_opt:
+    %empty {
         $$ = new ParameterList();
     }
-    | open_paren constructor_fields ")" {
-        $$ = $2;
-    }
+    | constructor_fields
     ;
 
 constructor_fields:
@@ -638,8 +646,8 @@ class_members:
     class_member {
         $$ = new MemberList({$1});
     }
-    | KW_INHERIT qualified_name open_paren call_argument ")" {
-        auto* baseCall = Expression::call(Expression::id(takeText($2)), $4);
+    | KW_INHERIT qualified_name constructor_args {
+        Expression* baseCall = Expression::call(Expression::id(takeText($2)), $3);
         $$ = new MemberList({Member::inherit(baseCall)});
     }
     | class_members class_member {
