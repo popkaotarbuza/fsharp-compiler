@@ -44,14 +44,6 @@
 #if YYDEBUG
 extern int yydebug;
 #endif
-/* "%code requires" blocks.  */
-#line 6 "src/parser/grammar.y"
-
-    #include <string>
-    #include <vector>
-    #include "nodes.hpp"
-
-#line 55 "src/parser/grammar.tab.h"
 
 /* Token kinds.  */
 #ifndef YYTOKENTYPE
@@ -133,7 +125,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 51 "src/parser/grammar.y"
+#line 30 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;
@@ -158,7 +150,7 @@ union YYSTYPE
 
     unsigned flags;
 
-#line 162 "src/parser/grammar.tab.h"
+#line 154 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -186,15 +178,5 @@ extern YYLTYPE yylloc;
 
 int yyparse (void);
 
-/* "%code provides" blocks.  */
-#line 12 "src/parser/grammar.y"
-
-    extern Program* programRoot;
-    extern std::vector<Error> errors;
-
-    void resetParser();
-    Program* takeProgram();
-
-#line 199 "src/parser/grammar.tab.h"
 
 #endif /* !YY_YY_SRC_PARSER_GRAMMAR_TAB_H_INCLUDED  */

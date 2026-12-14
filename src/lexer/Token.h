@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../parser/nodes.hpp"
 #include "../parser/grammar.tab.h"
 #include <iosfwd>
 #include <string>

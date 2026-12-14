@@ -1,3 +1,4 @@
+#include "nodes.hpp"
 #include "grammar.tab.h"
 #include "ast_output.hpp"
 #include "../lexer/lexer.hpp"
@@ -9,7 +10,9 @@
 #include <string>
 
 extern FILE* yyin;
+extern Program* programRoot;
 int yylex_destroy();
+void resetParser();
 
 int main(int argc, char** argv)
 {

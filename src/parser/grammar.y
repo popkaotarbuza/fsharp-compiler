@@ -3,50 +3,29 @@
 %define parse.trace
 %locations
 
-%code requires {
-    #include <string>
-    #include <vector>
+%{
     #include "nodes.hpp"
-}
-
-%code provides {
-    extern Program* programRoot;
-    extern std::vector<Error> errors;
-
-    void resetParser();
-    Program* takeProgram();
-}
-
-%code {
+    #include "grammar.tab.h"
     #include "../lexer/lexer.hpp"
 
     void yyerror(const char* message);
     void reportSyntaxError(const char* message, const YYLTYPE& location);
+
+    void resetParser();
+    bool finishProgram(DeclarationList* declarations);
+
     bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
     Expression* makeArrayIndex(Expression* receiver, Expression* index, const YYLTYPE& location);
     Expression* makeArrayFromReversedItems(ExpressionList* items);
+
     bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
     bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits);
-    bool validateIntegerLiterals();
     std::string takeText(std::string* text);
     IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location);
+
+    BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type, Expression* body, unsigned modifiers, unsigned groupFlags);
     void deleteSequence(SequenceList* sequence);
-
-    bool finishProgram(DeclarationList* declarations) {
-        if (lexerIsFailed() || !errors.empty() || !validateIntegerLiterals()) {
-            deleteNodeList(declarations);
-            return false;
-        }
-        programRoot = Program::create(declarations);
-        return true;
-    }
-
-    BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type,
-                                 Expression* body, unsigned modifiers, unsigned groupFlags = 0) {
-        auto* binding = Binding::create(takeText(name), params, type, body, modifiers);
-        return BindingGroup::create(binding, groupFlags);
-    }
-}
+%}
 
 %union {
     std::string* id;

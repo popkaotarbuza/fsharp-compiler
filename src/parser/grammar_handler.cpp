@@ -1,4 +1,7 @@
+#include "nodes.hpp"
 #include "grammar.tab.h"
+#include "../lexer/lexer.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <limits>
@@ -12,20 +15,20 @@ std::vector<Error> errors;                  // Диагностические с
 
 std::vector<YYLTYPE> pendingInt32Minimums; // Координаты величин, ещё не разрешённых унарным минусом
 
-// Удаляет оставшееся дерево и очищает состояние разбора
-void resetParser()
-{
-    delete takeProgram();
-    errors.clear();
-    pendingInt32Minimums.clear();
-}
-
 // Передаёт владение деревом вызывающей стороне и обнуляет корень парсера
 Program* takeProgram()
 {
     Program* root = programRoot;
     programRoot = nullptr;
     return root;
+}
+
+// Удаляет оставшееся дерево и очищает состояние разбора
+void resetParser()
+{
+    delete takeProgram();
+    errors.clear();
+    pendingInt32Minimums.clear();
 }
 
 // ----- Диагностика и проверки грамматики -----
@@ -107,6 +110,17 @@ bool validateIntegerLiterals()
     return false;
 }
 
+bool finishProgram(DeclarationList* declarations)
+{
+    if (lexerIsFailed() || !errors.empty() || !validateIntegerLiterals()) {
+        deleteNodeList(declarations);
+        return false;
+    }
+
+    programRoot = Program::create(declarations);
+    return true;
+}
+
 // ----- Работа с семантическими значениями Bison -----
 
 // Забирает содержимое строки сканера и удаляет временный объект
@@ -115,6 +129,13 @@ std::string takeText(std::string* text)
     std::string value = std::move(*text);
     delete text;
     return value;
+}
+
+BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type,
+                      Expression* body, unsigned modifiers, unsigned groupFlags)
+{
+    Binding* binding = Binding::create(takeText(name), params, type, body, modifiers);
+    return BindingGroup::create(binding, groupFlags);
 }
 
 // Забирает целое значение и запоминает координаты величины, требующей проверки знака
