@@ -6,3 +6,4 @@ let grouped (x) (_) (y: int) = y
 let resultType x : int = x
 let noSpaceUnit() = 0
 let many x (y: int) _ (z) () = x
+let rec loop () = loop()

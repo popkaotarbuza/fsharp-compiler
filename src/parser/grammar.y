@@ -110,7 +110,7 @@
 %precedence "["
 
 %type <declarationsValue> decl_list
-%type <bindingGroupValue> let_decl
+%type <bindingGroupValue> let_decl value_decl function_decl
 %type <parametersValue> param_list nonempty_param_list constructor_parameters constructor_fields
 %type <parameterValue> parameter parameter_field
 %type <typeValue> type_annotation_opt type_expr
@@ -124,7 +124,7 @@
 %type <sequenceValue> sequence_items
 %type <expressionsValue> array_items constructor_args argument_list nonempty_argument_list
 %type <text> qualified_name member_name
-%type <flags> rec_opt binding_modifiers access_opt member_modifier
+%type <flags> access_opt member_modifier
 
 %destructor { delete $$; } <text>
 %destructor { delete $$; } <id>
@@ -166,24 +166,25 @@ decl_list:
     ;
 
 let_decl:
-    KW_LET rec_opt binding_modifiers IDENTIFIER param_list type_annotation_opt "=" expr {
-        $$ = makeLet($4, $5, $6, $8, $3, $2);
+    value_decl
+    | function_decl
+    ;
+
+value_decl:
+    KW_LET access_opt IDENTIFIER type_annotation_opt "=" expr {
+        $$ = makeLet($3, new ParameterList(), $4, $6, $2, 0);
+    }
+    | KW_LET KW_MUTABLE access_opt IDENTIFIER type_annotation_opt "=" expr {
+        $$ = makeLet($4, new ParameterList(), $5, $7, $3 | Mutable, 0);
     }
     ;
 
-rec_opt:
-    %empty {
-        $$ = 0;
+function_decl:
+    KW_LET access_opt IDENTIFIER nonempty_param_list type_annotation_opt "=" expr {
+        $$ = makeLet($3, $4, $5, $7, $2, 0);
     }
-    | KW_REC {
-        $$ = Recursive;
-    }
-    ;
-
-binding_modifiers:
-    access_opt
-    | KW_MUTABLE access_opt {
-        $$ = $2 | Mutable;
+    | KW_LET KW_REC access_opt IDENTIFIER nonempty_param_list type_annotation_opt "=" expr {
+        $$ = makeLet($4, $5, $6, $8, $3, Recursive);
     }
     ;
 
