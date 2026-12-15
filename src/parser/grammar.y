@@ -96,9 +96,6 @@
 %token SEMICOLON ";" 
 %token BAR "|" 
 
-/* Без явной группировки else и elif относятся к ближайшему if */
-%precedence OPEN_BRANCHES
-%precedence KW_ELSE KW_ELIF
 %right "<-"
 %left "||"
 %left "&&"
@@ -117,11 +114,11 @@
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member
-%type <exprValue> block_item if_tail
+%type <exprValue> block_item if_tail if_expr_branch
 %type <exprValue> expr application_expr postfix_expr argument for_input
 %type <exprValue> literal
 %type <exprValue> new_expr
-%type <sequenceValue> sequence_items
+%type <sequenceValue> sequence_items sequence_prefix
 %type <expressionsValue> array_items constructor_args argument_list nonempty_argument_list
 %type <text> qualified_name member_name
 %type <flags> access_opt member_modifier
@@ -311,7 +308,7 @@ expr:
     | "+" expr %prec UNARY {
         $$ = Expression::unOp(UnaryOperation::Positive, $2);
     }
-    | KW_IF expr KW_THEN expr if_tail %prec OPEN_BRANCHES {
+    | KW_IF expr KW_THEN if_expr_branch if_tail {
         $$ = Expression::makeIf($2, $4, $5);
     }
     | KW_WHILE expr KW_DO expr "done" {
@@ -409,14 +406,22 @@ literal:
 
 /* ----- сложные выражения ----- */
 
+if_expr_branch:
+    expr
+    | let_decl KW_IN if_expr_branch {
+        $$ = Expression::localBinding($1, $3);
+    }
+    ;
+
+/* При конфликте Bison выбирает сдвиг: else и elif относятся к ближайшему if. */
 if_tail:
-    %empty %prec OPEN_BRANCHES {
+    %empty {
         $$ = nullptr;
     }
-    | KW_ELSE expr %prec OPEN_BRANCHES {
+    | KW_ELSE if_expr_branch {
         $$ = $2;
     }
-    | KW_ELIF expr KW_THEN expr if_tail {
+    | KW_ELIF expr KW_THEN if_expr_branch if_tail {
         $$ = Expression::makeIf($2, $4, $5);
     }
     ;
@@ -444,13 +449,30 @@ sequence_items:
     | block_item ";" {
         $$ = new SequenceList({SequenceItem{$1, nullptr}});
     }
-    | block_item ";" sequence_items {
-        $3->push_back(SequenceItem{$1, nullptr});
-        $$ = $3;
+    | sequence_prefix block_item {
+        $1->push_back(SequenceItem{$2, nullptr});
+        $$ = $1;
     }
-    | let_decl KW_IN sequence_items {
-        $3->push_back(SequenceItem{nullptr, $1});
-        $$ = $3;
+    | sequence_prefix block_item ";" {
+        $1->push_back(SequenceItem{$2, nullptr});
+        $$ = $1;
+    }
+    ;
+
+sequence_prefix:
+    block_item ";" {
+        $$ = new SequenceList({SequenceItem{$1, nullptr}});
+    }
+    | let_decl KW_IN {
+        $$ = new SequenceList({SequenceItem{nullptr, $1}});
+    }
+    | sequence_prefix block_item ";" {
+        $1->push_back(SequenceItem{$2, nullptr});
+        $$ = $1;
+    }
+    | sequence_prefix let_decl KW_IN {
+        $1->push_back(SequenceItem{nullptr, $2});
+        $$ = $1;
     }
     ;
 

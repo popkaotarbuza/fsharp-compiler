@@ -115,8 +115,7 @@ extern int yydebug;
     COMMA = 316,                   /* ","  */
     SEMICOLON = 317,               /* ";"  */
     BAR = 318,                     /* "|"  */
-    OPEN_BRANCHES = 319,           /* OPEN_BRANCHES  */
-    UNARY = 320                    /* UNARY  */
+    UNARY = 319                    /* UNARY  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -149,7 +148,7 @@ union YYSTYPE
 
     unsigned flags;
 
-#line 153 "src/parser/grammar.tab.h"
+#line 152 "src/parser/grammar.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

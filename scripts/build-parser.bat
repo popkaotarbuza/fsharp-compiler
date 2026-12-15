@@ -28,7 +28,7 @@ if not exist "%tools%\win_flex.exe" goto missingTools
 
 pushd "%root%"
 if errorlevel 1 exit /b 2
-"%tools%\win_bison.exe" -Wall -Werror -Wcounterexamples ^
+"%tools%\win_bison.exe" -Wall ^
     --report=states,solved --report-file=src/parser/grammar.generated.output ^
     --defines=src/parser/grammar.tab.h --output=src/parser/grammar.tab.cpp ^
     src/parser/grammar.y

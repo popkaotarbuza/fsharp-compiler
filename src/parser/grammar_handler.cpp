@@ -423,31 +423,30 @@ Expression* Expression::localBinding(Declaration* binding, Expression* body) {
     return result;
 }
 
-Expression* Expression::sequence(SequenceList* reversedItems) {
-    // Список собран с конца: первое значение — последнее выражение блока.
-    Expression* result = reversedItems->front().expr;
-    std::size_t next = 1;
-    while (next < reversedItems->size()) {
-        if (Declaration* declaration = (*reversedItems)[next].localDeclaration) {
+Expression* Expression::sequence(SequenceList* items) {
+    // Обходим блок с конца, чтобы связывание охватывало только остаток после in.
+    Expression* result = items->back().expr;
+    std::size_t end = items->size() - 1;
+    while (end > 0) {
+        if (Declaration* declaration = (*items)[end - 1].localDeclaration) {
             result = localBinding(declaration, result);
-            ++next;
+            --end;
             continue;
         }
 
-        const std::size_t first = next;
-        do {
-            ++next;
-        } while (next < reversedItems->size() && !(*reversedItems)[next].localDeclaration);
+        std::size_t first = end - 1;
+        while (first > 0 && !(*items)[first - 1].localDeclaration) --first;
 
         Expression* sequence = new Expression(ExpressionType::Sequence);
-        sequence->elements.reserve(next - first + 1);
-        for (std::size_t index = next; index > first; --index)
-            sequence->elements.push_back((*reversedItems)[index - 1].expr);
+        sequence->elements.reserve(end - first + 1);
+        for (std::size_t index = first; index < end; ++index)
+            sequence->elements.push_back((*items)[index].expr);
         sequence->elements.push_back(result);
         result = sequence;
+        end = first;
     }
 
-    delete reversedItems;
+    delete items;
     return result;
 }
 
