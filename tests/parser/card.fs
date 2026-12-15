@@ -48,13 +48,13 @@ type Counter(initial: int, step: int) = class
     member public _.Add(n: int) = current + n
     member _.Add(text: string) = current + text.Length
     member private _.Read() = current
-    abstract ValueAt: int * int -> int
-    default _.ValueAt(n, offset) = current + n * step + offset
+    abstract ValueAt: int -> int -> int
+    default _.ValueAt n offset = current + n * step + offset
 end
 
 type Child(initial: int) = class
     inherit Counter(initial, 1)
-    override _.ValueAt(n, offset) = base.ValueAt(n, offset) + 1
+    override _.ValueAt n offset = base.ValueAt n offset + 1
 end
 
 let logic x y = (x <> y) && (x <= y || not (x > y))

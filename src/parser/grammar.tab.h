@@ -125,7 +125,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 31 "src/parser/grammar.y"
+#line 30 "src/parser/grammar.y"
 
     std::string* id;
     std::string* text;

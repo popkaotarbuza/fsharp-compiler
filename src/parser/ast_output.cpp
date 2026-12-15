@@ -103,7 +103,6 @@ struct NodeView {
             case ParameterType::Name: kind = "Parameter"; link("type", p.annotationType); break;
             case ParameterType::Wildcard: kind = "PatternWildcard"; break;
             case ParameterType::Unit: kind = "PatternUnit"; break;
-            case ParameterType::Tuple: kind = "PatternTuple"; indexed("element", p.elements); break;
             }
             break;
         }
@@ -125,7 +124,7 @@ private:
         case ExpressionType::Name: kind = "Name"; break;
         case ExpressionType::Literal: kind = "Literal"; break;
         case ExpressionType::Unit: kind = "Unit"; break;
-        case ExpressionType::Application: kind = "Apply"; link("function", e.callee); indexed("argument", e.arguments); break;
+        case ExpressionType::Application: kind = "Apply"; link("function", e.called); indexed("argument", e.arguments); break;
         case ExpressionType::NewExpression: kind = "New"; indexed("argument", e.arguments); break;
         case ExpressionType::MemberAccess:
             kind = "MemberAccess";
@@ -141,7 +140,6 @@ private:
         case ExpressionType::Range:
             kind = "Range"; link("start", e.start); link("finish", e.finish); break;
         case ExpressionType::Assignment: kind = "Assignment"; link("target", e.left); link("value", e.right); break;
-        case ExpressionType::Tuple: kind = "Tuple"; indexed("element", e.elements); break;
         case ExpressionType::Array: kind = "Array"; indexed("element", e.elements); break;
         case ExpressionType::Sequence: kind = "Sequence"; indexed("statement", e.elements); break;
         case ExpressionType::LocalBinding: kind = "LocalBinding"; link("binding", e.localDeclaration); link("body", e.body); break;
@@ -162,7 +160,6 @@ private:
     void describeType(const TypeNode& t) {
         switch (t.type) {
         case TypeKind::Name: kind = "TypeName"; break;
-        case TypeKind::Tuple: kind = "TypeTuple"; indexed("element", t.elements); break;
         case TypeKind::Function: kind = "TypeFunction"; link("domain", t.domain); link("codomain", t.codomain); break;
         case TypeKind::Array: kind = "TypeArray"; link("elementType", t.elementType); break;
         case TypeKind::EnumType: kind = "EnumType"; indexed("case", t.enumCases); break;

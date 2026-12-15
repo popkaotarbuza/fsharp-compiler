@@ -1,1 +1,1 @@
-let bad (, x) = x
+let bad (x, y) = x

@@ -15,7 +15,6 @@
     bool finishProgram(DeclarationList* declarations);
 
     bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location);
-    Expression* makeArrayIndex(Expression* receiver, Expression* index, const YYLTYPE& location);
     Expression* makeArrayFromReversedItems(ExpressionList* items);
 
     bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits);
@@ -24,7 +23,7 @@
     IntLiteral takeInteger(IntLiteral value, const YYLTYPE& location);
 
     BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type, Expression* body, unsigned modifiers, unsigned groupFlags);
-    ParameterList* appendParameter(ParameterList* list, Parameter* parameter, bool parenthesized = false);
+    ParameterList* appendParameter(ParameterList* list, Parameter* parameter);
     void deleteSequence(SequenceList* sequence);
 %}
 
@@ -101,12 +100,10 @@
 %precedence OPEN_BRANCHES
 %precedence KW_ELSE KW_ELIF
 %right "<-"
-%left ","
 %left "||"
 %left "&&"
 %left "=" "<>" "<" "<=" ">" ">="
 %left "+" "-"
-/* В типах массив связывается раньше кортежа, а кортеж — раньше стрелки. */
 %right "->"
 %left "*" "/"
 %precedence UNARY
@@ -114,18 +111,18 @@
 
 %type <declarationsValue> decl_list
 %type <bindingGroupValue> let_decl
-%type <parametersValue> param_list constructor_parameters constructor_fields
-%type <parameterValue> parameter_fields
-%type <typeValue> type_annot_opt type_expr
+%type <parametersValue> param_list nonempty_param_list constructor_parameters constructor_fields
+%type <parameterValue> parameter parameter_field
+%type <typeValue> type_annotation_opt type_expr
 %type <typeDeclarationValue> type_decl
 %type <membersValue> enum_cases class_members
 %type <memberValue> enum_case class_member
 %type <exprValue> block_item if_tail
-%type <exprValue> expr application_expr postfix_expr call_argument for_input
+%type <exprValue> expr application_expr postfix_expr argument for_input
 %type <exprValue> literal
-%type <exprValue> new_expr constructor_args
+%type <exprValue> new_expr
 %type <sequenceValue> sequence_items
-%type <expressionsValue> array_items
+%type <expressionsValue> array_items constructor_args argument_list nonempty_argument_list
 %type <text> qualified_name member_name
 %type <flags> rec_opt binding_modifiers access_opt member_modifier
 
@@ -168,29 +165,8 @@ decl_list:
     }
     ;
 
-qualified_name:
-    IDENTIFIER { $$ = $1; }
-    | qualified_name "." IDENTIFIER {
-        $1->append(".").append(*$3);
-        delete $3;
-        $$ = $1;
-    }
-    ;
-
-access_opt:
-    %empty {
-        $$ = 0;
-    }
-    | KW_PRIVATE {
-        $$ = Private;
-    }
-    | KW_PUBLIC {
-        $$ = Public;
-    }
-    ;
-
 let_decl:
-    KW_LET rec_opt binding_modifiers IDENTIFIER param_list type_annot_opt "=" expr {
+    KW_LET rec_opt binding_modifiers IDENTIFIER param_list type_annotation_opt "=" expr {
         $$ = makeLet($4, $5, $6, $8, $3, $2);
     }
     ;
@@ -215,42 +191,63 @@ param_list:
     %empty {
         $$ = new ParameterList();
     }
-    | param_list IDENTIFIER {
-        $$ = appendParameter($1, Parameter::name(takeText($2)));
+    | nonempty_param_list
+    ;
+
+nonempty_param_list:
+    parameter {
+        $$ = new ParameterList({$1});
     }
-    | param_list "_" {
-        $$ = appendParameter($1, Parameter::wildcard());
-    }
-    | param_list "(" ")" {
-        $$ = appendParameter($1, Parameter::unit());
-    }
-    | param_list "adjacent (" ")" {
-        $$ = appendParameter($1, Parameter::unit());
-    }
-    | param_list "(" parameter_fields ")" {
-        $$ = appendParameter($1, $3, true);
-    }
-    | param_list "adjacent (" parameter_fields ")" {
-        $$ = appendParameter($1, $3, true);
+    | nonempty_param_list parameter {
+        $$ = appendParameter($1, $2);
     }
     ;
 
-parameter_fields:
-    IDENTIFIER type_annot_opt {
+parameter:
+    IDENTIFIER {
+        $$ = Parameter::name(takeText($1));
+    }
+    | "_" {
+        $$ = Parameter::wildcard();
+    }
+    | "(" ")" {
+        $$ = Parameter::unit();
+    }
+    | "adjacent (" ")" {
+        $$ = Parameter::unit();
+    }
+    | "(" parameter_field ")" {
+        $$ = $2;
+        $$->flags |= Parenthesized;
+    }
+    | "adjacent (" parameter_field ")" {
+        $$ = $2;
+        $$->flags |= Parenthesized;
+    }
+    ;
+
+parameter_field:
+    IDENTIFIER type_annotation_opt {
         $$ = Parameter::name(takeText($1), $2);
     }
     | "_" {
         $$ = Parameter::wildcard();
     }
-    | parameter_fields "," IDENTIFIER type_annot_opt {
-        $$ = Parameter::tuple($1, Parameter::name(takeText($3), $4));
+    ;
+
+access_opt:
+    %empty {
+        $$ = 0;
     }
-    | parameter_fields "," "_" {
-        $$ = Parameter::tuple($1, Parameter::wildcard());
+    | KW_PRIVATE {
+        $$ = Private;
+    }
+    | KW_PUBLIC {
+        $$ = Public;
     }
     ;
 
-type_annot_opt:
+type_annotation_opt:
     %empty {
         $$ = nullptr;
     }
@@ -270,9 +267,6 @@ expr:
             YYERROR;
         }
         $$ = Expression::assign($1, $3);
-    }
-    | expr "," expr {
-        $$ = Expression::tuple($1, $3);
     }
     | expr "||" expr {
         $$ = Expression::binOp(BinaryOperation::BooleanOr, $1, $3);
@@ -340,7 +334,10 @@ postfix_expr:
         $$ = Expression::id(takeText($1));
     }
     | literal
-    | "(" call_argument ")" {
+    | "(" ")" {
+        $$ = Expression::unit();
+    }
+    | "(" argument ")" {
         $$ = $2;
     }
     | "[|" array_items "|]" {
@@ -356,11 +353,11 @@ postfix_expr:
     | postfix_expr "." IDENTIFIER {
         $$ = Expression::memberAccess($1, takeText($3));
     }
-    | postfix_expr "adjacent (" call_argument ")" {
+    | postfix_expr "adjacent (" argument_list ")" {
         $$ = Expression::call($1, $3);
     }
     | postfix_expr "." "[" expr "]" {
-        if (!($$ = makeArrayIndex($1, $4, @4))) YYERROR;
+        $$ = Expression::index($1, $4);
     }
     ;
 
@@ -371,11 +368,20 @@ new_expr:
     | new_expr "." IDENTIFIER {
         $$ = Expression::memberAccess($1, takeText($3));
     }
-    | new_expr "adjacent (" call_argument ")" {
+    | new_expr "adjacent (" argument_list ")" {
         $$ = Expression::call($1, $3);
     }
     | new_expr "." "[" expr "]" {
-        if (!($$ = makeArrayIndex($1, $4, @4))) YYERROR;
+        $$ = Expression::index($1, $4);
+    }
+    ;
+
+qualified_name:
+    IDENTIFIER { $$ = $1; }
+    | qualified_name "." IDENTIFIER {
+        $1->append(".").append(*$3);
+        delete $3;
+        $$ = $1;
     }
     ;
 
@@ -461,15 +467,29 @@ array_items:
     ;
 
 constructor_args:
-    "(" call_argument ")" { $$ = $2; }
-    | "adjacent (" call_argument ")" { $$ = $2; }
+    "(" argument_list ")" { $$ = $2; }
+    | "adjacent (" argument_list ")" { $$ = $2; }
     ;
 
-call_argument:
+argument_list:
     %empty {
-        $$ = Expression::unit();
+        $$ = new ExpressionList({Expression::unit()});
     }
-    | sequence_items {
+    | nonempty_argument_list
+    ;
+
+nonempty_argument_list:
+    argument {
+        $$ = new ExpressionList({$1});
+    }
+    | nonempty_argument_list "," argument {
+        $1->push_back($3);
+        $$ = $1;
+    }
+    ;
+
+argument:
+    sequence_items {
         $$ = Expression::sequence($1);
         $$->flags |= Parenthesized;
     }
@@ -493,9 +513,6 @@ type_expr:
     }
     | type_expr "[" "]" {
         $$ = TypeNode::array($1);
-    }
-    | type_expr "*" type_expr {
-        $$ = TypeNode::tuple($1, $3);
     }
     | type_expr "->" type_expr {
         $$ = TypeNode::function($1, $3);
@@ -555,10 +572,10 @@ constructor_parameters:
     ;
 
 constructor_fields:
-    IDENTIFIER type_annot_opt {
+    IDENTIFIER type_annotation_opt {
         $$ = new ParameterList({Parameter::name(takeText($1), $2)});
     }
-    | constructor_fields "," IDENTIFIER type_annot_opt {
+    | constructor_fields "," IDENTIFIER type_annotation_opt {
         $1->push_back(Parameter::name(takeText($3), $4));
         $$ = $1;
     }
@@ -582,7 +599,7 @@ class_member:
     let_decl {
         $$ = Member::bindings($1);
     }
-    | member_modifier member_name param_list type_annot_opt "=" expr {
+    | member_modifier member_name param_list type_annotation_opt "=" expr {
         $$ = Member::method(takeText($2), $3, $4, $6, $1);
     }
     | KW_DO expr {

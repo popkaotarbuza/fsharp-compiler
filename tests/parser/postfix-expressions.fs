@@ -1,6 +1,6 @@
 let property obj = obj.M
 let noArgs obj = obj.M()
-let tupleArg obj = obj.M(1, 2)
+let twoArgs obj = obj.M(1, 2)
 let chained obj = obj.M().Field
 let applied f x = f x.M
 let adjacent f x = f(x).M

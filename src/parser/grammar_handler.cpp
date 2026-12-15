@@ -55,24 +55,10 @@ bool validateAssignmentTarget(const Expression* target, const YYLTYPE& location)
     return false;
 }
 
-// Забирает оба узла, в том числе при ошибке: YYERROR за них не вызовет %destructor.
-Expression* makeArrayIndex(Expression* receiver, Expression* index, const YYLTYPE& location)
-{
-    if (index->type == ExpressionType::Tuple && !(index->flags & Parenthesized)) {
-        delete receiver;
-        delete index;
-        reportSyntaxError("An array index must have one component", location);
-        return nullptr;
-    }
-
-    return Expression::index(receiver, index);
-}
-
 // Разрешает пограничный литерал только после примыкающего унарного минуса
 bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYPE& digits)
 {
-    if (!literal.requiresUnaryMinus ||
-        minus.last_line != digits.first_line || minus.last_column != digits.first_column) {
+    if (!literal.requiresUnaryMinus || minus.last_line != digits.first_line || minus.last_column != digits.first_column) {
         return false;
     }
     literal.value = (std::numeric_limits<std::int32_t>::min)();
@@ -87,9 +73,7 @@ bool resolveInt32Minimum(IntLiteral& literal, const YYLTYPE& minus, const YYLTYP
 // Применяет проверку границы только к целому литералу без скобок
 bool resolveNegatedLiteral(Expression* operand, const YYLTYPE& minus, const YYLTYPE& digits)
 {
-    return operand && operand->type == ExpressionType::Literal &&
-        operand->literalKind == LiteralType::Integer && !(operand->flags & Parenthesized) &&
-        resolveInt32Minimum(operand->literalData.integer, minus, digits);
+    return operand && operand->type == ExpressionType::Literal && operand->literalKind == LiteralType::Integer && !(operand->flags & Parenthesized) && resolveInt32Minimum(operand->literalData.integer, minus, digits);
 }
 
 // Отклоняет пограничные значения, не разрешённые правилами знака
@@ -131,18 +115,14 @@ std::string takeText(std::string* text)
     return value;
 }
 
-BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type,
-                      Expression* body, unsigned modifiers, unsigned groupFlags)
+BindingGroup* makeLet(std::string* name, ParameterList* params, TypeNode* type, Expression* body, unsigned modifiers, unsigned groupFlags)
 {
     Binding* binding = Binding::create(takeText(name), params, type, body, modifiers);
     return BindingGroup::create(binding, groupFlags);
 }
 
-ParameterList* appendParameter(ParameterList* list, Parameter* parameter, bool parenthesized)
+ParameterList* appendParameter(ParameterList* list, Parameter* parameter)
 {
-    if (parenthesized)
-        parameter->flags |= Parenthesized;
-
     list->push_back(parameter);
     return list;
 }
@@ -358,46 +338,27 @@ Expression* Expression::assign(Expression* target, Expression* value) {
     return result;
 }
 
-Expression* Expression::tuple(Expression* left, Expression* right) {
-    if (left && left->type == ExpressionType::Tuple && !(left->flags & Parenthesized)) {
-        left->elements.push_back(right);
-
-        return left;
-    }
-
-    Expression* result = new Expression(ExpressionType::Tuple);
-
-    result->elements = {left, right};
-
-    return result;
-}
-
-Expression* Expression::call(Expression* function, Expression* argument) {
+Expression* Expression::call(Expression* function, ExpressionList* arguments) {
     Expression* result = new Expression(ExpressionType::Application);
 
-    result->callee = function;
-    result->arguments = {argument};
+    result->called = function;
+    adoptList(result->arguments, arguments);
 
     return result;
 }
 
 Expression* Expression::apply(Expression* function, Expression* argument) {
-    // Продолжаем каррированное применение, сохраняя явную группировку скобками
-    if (function && !(function->flags & Parenthesized) &&
-        (function->type == ExpressionType::Application || function->type == ExpressionType::NewExpression)) {
-        function->arguments.push_back(argument);
-
-        return function;
-    }
-
-    return call(function, argument);
+    Expression* result = new Expression(ExpressionType::Application);
+    result->called = function;
+    result->arguments.push_back(argument);
+    return result;
 }
 
-Expression* Expression::makeNew(std::string name, Expression* argument) {
+Expression* Expression::makeNew(std::string name, ExpressionList* arguments) {
     Expression* result = new Expression(ExpressionType::NewExpression);
 
     result->nameText = std::move(name);
-    result->arguments = {argument};
+    adoptList(result->arguments, arguments);
 
     return result;
 }
@@ -534,7 +495,7 @@ Expression::~Expression()
     delete operand;
     delete left;
     delete right;
-    delete callee;
+    delete called;
     delete receiver;
     delete indexExpr;
     delete condition;
@@ -574,24 +535,9 @@ Parameter* Parameter::unit() {
     return result;
 }
 
-Parameter* Parameter::tuple(Parameter* left, Parameter* right) {
-    if (left && left->type == ParameterType::Tuple) {
-        left->elements.push_back(right);
-
-        return left;
-    }
-
-    Parameter* result = new Parameter(ParameterType::Tuple);
-
-    result->elements = {left, right};
-
-    return result;
-}
-
 Parameter::~Parameter()
 {
     delete annotationType;
-    deleteChildren(elements);
 }
 
 Pattern* Pattern::id(std::string name) {
@@ -625,20 +571,6 @@ TypeNode* TypeNode::function(TypeNode* domain, TypeNode* codomain) {
     return result;
 }
 
-TypeNode* TypeNode::tuple(TypeNode* left, TypeNode* right) {
-    if (left && left->type == TypeKind::Tuple && !(left->flags & Parenthesized)) {
-        left->elements.push_back(right);
-
-        return left;
-    }
-
-    TypeNode* result = new TypeNode(TypeKind::Tuple);
-
-    result->elements = {left, right};
-
-    return result;
-}
-
 TypeNode* TypeNode::makeEnum(MemberList* cases) {
     TypeNode* result = new TypeNode(TypeKind::EnumType);
 
@@ -660,7 +592,6 @@ TypeNode::~TypeNode()
     delete elementType;
     delete domain;
     delete codomain;
-    deleteChildren(elements);
     deleteChildren(enumCases);
     deleteChildren(members);
 }

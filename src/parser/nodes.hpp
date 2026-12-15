@@ -21,18 +21,18 @@ enum class NodeType {
 // Разновидности выражений F#
 enum class ExpressionType {
     Name, Literal, Unit, Application, MemberAccess, Index, Unary, Binary,
-    Assignment, Tuple, Array, Sequence, LocalBinding, Conditional,
+    Assignment, Array, Sequence, LocalBinding, Conditional,
     WhileLoop, ForEach, Annotation, DoExpression, Range, NewExpression
 };
 
 // Формы параметров функций и конструкторов
 enum class ParameterType {
-    Name, Wildcard, Unit, Tuple
+    Name, Wildcard, Unit
 };
 
 // Разновидности синтаксических представлений типов
 enum class TypeKind {
-    Name, Tuple, Function, Array, EnumType, ClassType
+    Name, Function, Array, EnumType, ClassType
 };
 
 // Разновидности членов определения типа
@@ -101,7 +101,6 @@ struct TypeDeclaration;
 
 // Списки узлов для грамматики и дерева
 using ExpressionList = std::vector<Expression*>;
-using TypeList = std::vector<TypeNode*>;
 using DeclarationList = std::vector<Declaration*>;
 using ParameterList = std::vector<Parameter*>;
 using MemberList = std::vector<Member*>;
@@ -157,17 +156,14 @@ public:
     // Создаёт присваивание
     static Expression* assign(Expression* target, Expression* value);
 
-    // Собирает кортеж с учётом явных скобок
-    static Expression* tuple(Expression* left, Expression* right);
-
     // Добавляет аргумент каррированного применения
     static Expression* apply(Expression* function, Expression* argument);
 
-    // Создаёт отдельный вызов с одним аргументом
-    static Expression* call(Expression* function, Expression* argument);
+    // Создаёт отдельный вызов со списком аргументов
+    static Expression* call(Expression* function, ExpressionList* arguments);
 
     // Создаёт выражение вызова конструктора
-    static Expression* makeNew(std::string name, Expression* argument);
+    static Expression* makeNew(std::string name, ExpressionList* arguments);
 
     // Создаёт обращение к члену объекта
     static Expression* memberAccess(Expression* receiver, std::string name);
@@ -221,12 +217,12 @@ public:
     Expression* right = nullptr;
 
     // Вызов, обращение к члену и индексация
-    Expression* callee = nullptr;
+    Expression* called = nullptr;
     Expression* receiver = nullptr;
     Expression* indexExpr = nullptr;
     ExpressionList arguments;
 
-    // Элементы массива, кортежа или последовательности
+    // Элементы массива или последовательности
     ExpressionList elements;
 
     // Условие, ветви и тело составного выражения
@@ -272,17 +268,13 @@ public:
     // Создаёт параметр unit
     static Parameter* unit();
 
-    // Собирает кортеж параметров
-    static Parameter* tuple(Parameter* left, Parameter* right);
-
-    // Удаляет аннотацию типа и вложенные параметры
+    // Удаляет аннотацию типа
     ~Parameter() override;
 
     ParameterType type;
     std::string nameText;
 
     TypeNode* annotationType = nullptr;
-    ParameterList elements;
 
 private:
     // Задаёт вид параметра, по умолчанию именованный
@@ -301,9 +293,6 @@ public:
     // Создаёт тип функции
     static TypeNode* function(TypeNode* domain, TypeNode* codomain);
 
-    // Собирает кортежный тип
-    static TypeNode* tuple(TypeNode* left, TypeNode* right);
-
     // Создаёт определение перечисления
     static TypeNode* makeEnum(MemberList* cases);
 
@@ -316,11 +305,10 @@ public:
     TypeKind type;
     std::string nameText;
 
-    // Составные части массива, функции и кортежа
+    // Составные части массива и функции
     TypeNode* elementType = nullptr;
     TypeNode* domain = nullptr;
     TypeNode* codomain = nullptr;
-    TypeList elements;
 
     // Элементы определения перечисления или класса
     MemberList enumCases;
